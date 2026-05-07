@@ -556,7 +556,7 @@ caml_empty_minor_heap_promote(caml_domain_state* domain,
   st.status = caml_allocation_status();
   st.fast_data = caml_shared_fast_data(domain->shared_heap);
 
-  prev_alloc_words = domain->allocated_words;
+  prev_alloc_words = domain->allocated_words->on_heap;
 
   caml_gc_log ("Minor collection of domain %d starting", domain->id);
   CAML_EV_BEGIN(EV_MINOR);
@@ -706,7 +706,8 @@ caml_empty_minor_heap_promote(caml_domain_state* domain,
                              st.pool_live_blocks,
                              st.pool_live_words,
                              st.pool_frag_words);
-  domain->allocated_words += st.allocated_words;
+  Caml_update_major_allocated_words(
+    on_heap, domain, st.allocated_words, 0 /* promoted, not direct */);
 
   if (minor_allocated_bytes) {
     CAML_GC_MESSAGE(MINOR,
@@ -730,7 +731,8 @@ caml_empty_minor_heap_promote(caml_domain_state* domain,
   caml_reset_young_limit(domain);
 
   domain->stat_minor_words += Wsize_bsize (minor_allocated_bytes);
-  domain->stat_promoted_words += domain->allocated_words - prev_alloc_words;
+  domain->stat_promoted_words +=
+    domain->allocated_words->on_heap - prev_alloc_words;
 
   /* Must be called during the STW section -- before any mutators
      start running, so before arriving at the barrier. */
@@ -760,9 +762,10 @@ caml_empty_minor_heap_promote(caml_domain_state* domain,
 
   call_timing_hook(&caml_minor_gc_end_hook);
   CAML_EV_COUNTER(EV_C_MINOR_PROMOTED,
-                  Bsize_wsize(domain->allocated_words - prev_alloc_words));
+                  Bsize_wsize(domain->allocated_words->on_heap
+                              - prev_alloc_words));
   CAML_EV_COUNTER(EV_C_MINOR_PROMOTED_WORDS,
-                  domain->allocated_words - prev_alloc_words);
+                  domain->allocated_words->on_heap - prev_alloc_words);
 
   caml_ev_minor_allocated(minor_allocated_bytes);
 
@@ -807,6 +810,7 @@ static void ephe_clean_minor (caml_domain_state* domain)
     CAMLassert(Tag_hd(hd) != Infix_tag);
     if (Is_promoted_hd(hd)) {
       /* promoted */
+      Caml_update_major_allocated_words(ephe, domain, Whsize_val(v), 0);
       v = Field(v, 0) + infix_offset;
     } else {
       /* collected */
