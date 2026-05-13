@@ -43,7 +43,7 @@ jobs:
             return full_matrix;
       - name: Compute matrix for the "build" job
         id: matrix
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             // # Always test cl and clang-cl
@@ -69,7 +69,7 @@ jobs:
             return {config_arg: [''], arch: ['x86_64'], cc: compilers, include: include};
       - name: Determine if the testsuite should be skipped
         id: skip
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             let skip_testsuite = false;
@@ -99,13 +99,13 @@ jobs:
     steps:
 
       - name: Fetch OCaml
-        uses: actions/checkout@v5
+        uses: actions/checkout@v6
         with:
           submodules: true
         if: needs.config.outputs.full-matrix == 'true'
 
       - name: Restore Cygwin cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: |
             C:\cygwin-packages
@@ -113,14 +113,14 @@ jobs:
         if: needs.config.outputs.full-matrix == 'true'
 
       - name: Install Cygwin
-        uses: cygwin/cygwin-install-action@v3
+        uses: cygwin/cygwin-install-action@v6
         with:
           packages: make,${{ matrix.cc != 'gcc' && 'mingw64-x86_64-' || 'gcc-fortran,' }}gcc-core
           install-dir: 'D:\cygwin'
         if: needs.config.outputs.full-matrix == 'true'
 
       - name: Save Cygwin cache
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: |
             C:\cygwin-packages
@@ -142,7 +142,7 @@ jobs:
         if: needs.config.outputs.full-matrix == 'true'
 
       - name: Restore Autoconf cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: |
             config.cache
@@ -174,7 +174,7 @@ jobs:
         if: needs.config.outputs.full-matrix == 'true'
 
       - name: Save Autoconf cache
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: |
             config.cache
