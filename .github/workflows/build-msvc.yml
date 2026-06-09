@@ -108,7 +108,7 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: |
-            C:\cygwin-packages
+            D:\cygwin-packages
           key: cygwin-packages
         if: needs.config.outputs.full-matrix == 'true'
 
@@ -123,7 +123,7 @@ jobs:
         uses: actions/cache/save@v5
         with:
           path: |
-            C:\cygwin-packages
+            D:\cygwin-packages
           key: cygwin-packages
         if: needs.config.outputs.full-matrix == 'true'
 
