@@ -161,7 +161,6 @@ jobs:
               {name: 'no-naked-pointers', os: 'ubuntu-latest',
                config_arg: '--disable-naked-pointers --disable-stdlib-manpages'},
               {name: 'linux-arm64', os: 'ubuntu-24.04-arm'},
-              {name: 'macos-x86_64', os: 'macos-15-intel'},
               {name: 'macos-arm64', os: 'macos-latest'}];
             // # If this is a pull request, see if the PR has the
             // # 'CI: Full matrix' label. This is done using an API request,
