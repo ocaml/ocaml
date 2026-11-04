@@ -163,6 +163,9 @@ Working version
 
 ### Bug fixes:
 
+- #15240: several ephemeron/GC bug fixes.
+  (Nick Barnes, review by ???)
+
 - #15378, #15379, #15465: Unix.getpwnam, getpwuid, getgrnam and getgrgid
   raise Not_found when glibc reports a missing entry with ENOENT.
   Unix.getgrnam and getgrgid use a buffer limit of 1 MiB instead of 64 KiB.
