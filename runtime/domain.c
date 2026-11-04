@@ -2304,6 +2304,10 @@ void caml_domain_terminate(bool last)
 
     /* No need to check for interrupts if we are the last domain running. */
     if (last) {
+      /* [caml_orphan_ephemerons] may have pushed new marking work
+         (force-alive ephemeron data): drain it so that teardown sees an
+         empty mark stack. */
+      caml_finish_marking();
       /* [caml_num_domains_running] is only decremented on the [!last] path
          below, so being alone here means we are the main domain, which
          [fresh_domain_unique_id] gives [unique_id] 0. The main domain is
@@ -2313,9 +2317,13 @@ void caml_domain_terminate(bool last)
       break;
     }
 
-    /* If new marking or sweeping work appeared during orphaning,
-       run a new loop iteration. */
-    if (!marking_and_sweeping_done(domain_state))
+    /* If new marking or sweeping work appeared during orphaning, or if
+       cleaning orphaned ephemerons recorded new minor-table entries
+       (which only a minor collection can flush), run a new loop
+       iteration. */
+    if (!marking_and_sweeping_done(domain_state)
+        || domain_state->minor_tables->ephe_ref.ptr
+           > domain_state->minor_tables->ephe_ref.base)
       continue;
 
     /* Orphan the local shared heap.
