@@ -45,9 +45,14 @@
 #include <unistd.h>
 #endif
 
+enum cursor_state {
+  CURSOR_IDLE=0, /* open, ready to poll or close */
+  CURSOR_BUSY, /* cursor is inside a read_poll() */
+  CURSOR_CLOSED, /* cursor_close() has been called */
+};
+
 struct caml_runtime_events_cursor {
-  int cursor_open;                  /* has this cursor been opened? */
-  atomic_uintnat cursor_in_poll;    /* cursor is inside a read_poll() */
+  _Atomic enum cursor_state cursor_state;
   void *map;
   struct runtime_events_metadata_header metadata; /* copy of ring metadata */
   uint64_t *current_positions;      /* positions in the rings for each domain */
@@ -295,8 +300,7 @@ runtime_events_error caml_runtime_events_create_cursor(
     cursor->current_positions[j] = 0;
   }
 
-  cursor->cursor_open = 1;
-  atomic_store(&cursor->cursor_in_poll, 0);
+  atomic_store(&cursor->cursor_state, CURSOR_IDLE);
   cursor->next_read_domain = 0;
   *cursor_res = cursor;
   caml_stat_free(ring_file);
@@ -401,14 +405,44 @@ void caml_runtime_events_set_user_custom(
   cursor->user_custom = f;
 }
 
+static runtime_events_error set_cursor(
+    struct caml_runtime_events_cursor *cursor,
+    enum cursor_state desired)
+{
+  enum cursor_state state = CURSOR_IDLE;
+  if ( !atomic_compare_exchange_strong(&cursor->cursor_state, &state,
+                                       CURSOR_CLOSED) ) {
+    switch(state) {
+      case CURSOR_CLOSED:
+        return E_CURSOR_NOT_OPEN;
+      case CURSOR_BUSY:
+        return E_CURSOR_POLL_BUSY;
+      case CURSOR_IDLE:
+        /* the compare_exchange would've succeeded */
+        CAMLunreachable();
+    }
+  }
+  return E_SUCCESS;
+}
+
+static int close_cursor(struct caml_runtime_events_cursor *cursor) {
+  runtime_events_error ret = set_cursor(cursor, CURSOR_CLOSED);
+  if (ret != E_SUCCESS)
+    return ret;
+  cursor_unmap_ring_file(cursor);
+  /* Leave in_poll set to stop any consumer from crashing on the unmapped ring.
+     The cursor itself will get freed by the finalizer when called from OCaml */
+  return E_SUCCESS;
+}
+
 /* frees a cursor obtained from caml_runtime_events_reader_create */
 void caml_runtime_events_free_cursor(struct caml_runtime_events_cursor *cursor){
-  if (cursor->cursor_open) {
-    cursor->cursor_open = 0;
-    cursor_unmap_ring_file(cursor);
-    caml_stat_free(cursor->current_positions);
-    caml_stat_free(cursor);
-  }
+  int ret = close_cursor(cursor);
+  CAMLassert(E_SUCCESS == ret || E_CURSOR_NOT_OPEN == ret);
+  if (ret != E_SUCCESS && ret != E_CURSOR_NOT_OPEN)
+    return;
+  caml_stat_free(cursor->current_positions);
+  caml_stat_free(cursor);
 }
 
 static char* get_map_offset(struct caml_runtime_events_cursor *cursor,
@@ -434,18 +468,12 @@ caml_runtime_events_read_poll(struct caml_runtime_events_cursor *cursor,
   int start_domain = cursor->next_read_domain;
   uint64_t ring_head, ring_tail;
   int early_exit = 0;
-  uintnat in_poll = 0;
-
-  if (!cursor->cursor_open) {
-    return E_CURSOR_NOT_OPEN;
-  }
 
   /* prevent cursors from being polled in parallel by more than one domain and
     also reentrant callbacks */
-  if (cursor->cursor_in_poll
-    || !atomic_compare_exchange_strong(&cursor->cursor_in_poll, &in_poll, 1) ) {
-    return E_CURSOR_POLL_BUSY;
-  }
+  runtime_events_error ret = set_cursor(cursor, CURSOR_BUSY);
+  if (ret != E_SUCCESS)
+    return ret;
 
   if (cursor->metadata.headers_offset > cursor->ring_file_size_bytes
       || !cursor->metadata.ring_size_elements
@@ -453,7 +481,7 @@ caml_runtime_events_read_poll(struct caml_runtime_events_cursor *cursor,
          != cursor->metadata.ring_size_bytes
       || cursor->metadata.ring_size_elements
          > cursor->metadata.ring_size_bytes) {
-        atomic_store(&cursor->cursor_in_poll, 0);
+        atomic_store(&cursor->cursor_state, CURSOR_IDLE);
         return E_CORRUPT_STREAM;
   }
 
@@ -473,7 +501,7 @@ caml_runtime_events_read_poll(struct caml_runtime_events_cursor *cursor,
     if (offset >= cursor->ring_file_size_bytes
         || offset + cursor->metadata.ring_header_size_bytes
            > cursor->ring_file_size_bytes) {
-        atomic_store(&cursor->cursor_in_poll, 0);
+        atomic_store(&cursor->cursor_state, CURSOR_IDLE);
         return E_CORRUPT_STREAM;
     }
 
@@ -491,7 +519,7 @@ caml_runtime_events_read_poll(struct caml_runtime_events_cursor *cursor,
                                 domain_num, cursor->metadata.ring_size_bytes,
                                 alignof(uint64_t));
     if (!runtime_events_buffer_header || !ring_ptr) {
-        atomic_store(&cursor->cursor_in_poll, 0);
+        atomic_store(&cursor->cursor_state, CURSOR_IDLE);
         return E_CORRUPT_STREAM;
     }
 
@@ -554,7 +582,7 @@ caml_runtime_events_read_poll(struct caml_runtime_events_cursor *cursor,
           continue;
         }
 
-        atomic_store(&cursor->cursor_in_poll, 0);
+        atomic_store(&cursor->cursor_state, CURSOR_IDLE);
         return E_CORRUPT_STREAM;
       }
 
@@ -591,7 +619,7 @@ caml_runtime_events_read_poll(struct caml_runtime_events_cursor *cursor,
           || (msg_length < 2
               && !(RUNTIME_EVENTS_ITEM_IS_RUNTIME(header)
                    && RUNTIME_EVENTS_ITEM_TYPE(header) == EV_INTERNAL))) {
-        atomic_store(&cursor->cursor_in_poll, 0);
+        atomic_store(&cursor->cursor_state, CURSOR_IDLE);
         return E_CORRUPT_STREAM;
       }
 
@@ -618,7 +646,7 @@ caml_runtime_events_read_poll(struct caml_runtime_events_cursor *cursor,
         case EV_COUNTER:
           if (cursor->runtime_counter) {
             if (msg_length < 3) {
-              atomic_store(&cursor->cursor_in_poll, 0);
+              atomic_store(&cursor->cursor_state, CURSOR_IDLE);
               return E_CORRUPT_STREAM;
             }
             if( !cursor->runtime_counter(domain_num, callback_data, buf[1],
@@ -633,7 +661,7 @@ caml_runtime_events_read_poll(struct caml_runtime_events_cursor *cursor,
           if (cursor->alloc) {
             /* the alloc callback reads every bucket */
             if (msg_length < 2 + RUNTIME_EVENTS_NUM_ALLOC_BUCKETS) {
-              atomic_store(&cursor->cursor_in_poll, 0);
+              atomic_store(&cursor->cursor_state, CURSOR_IDLE);
               return E_CORRUPT_STREAM;
             }
             if( !cursor->alloc(domain_num, callback_data, buf[1], &buf[2])) {
@@ -662,7 +690,7 @@ caml_runtime_events_read_poll(struct caml_runtime_events_cursor *cursor,
             || cursor->metadata.custom_events_offset
                + (event_id+1) * sizeof(struct runtime_events_custom_event)
                > cursor->ring_file_size_bytes) {
-          atomic_store(&cursor->cursor_in_poll, 0);
+          atomic_store(&cursor->cursor_state, CURSOR_IDLE);
           return E_CORRUPT_STREAM;
         }
 
@@ -703,7 +731,7 @@ caml_runtime_events_read_poll(struct caml_runtime_events_cursor *cursor,
           case EV_USER_MSG_TYPE_INT:
             if (cursor->user_int) {
               if (msg_length < 3) {
-                atomic_store(&cursor->cursor_in_poll, 0);
+                atomic_store(&cursor->cursor_state, CURSOR_IDLE);
                 return E_CORRUPT_STREAM;
               }
               if( !cursor->user_int(domain_num, callback_data, buf[1],
@@ -717,7 +745,7 @@ caml_runtime_events_read_poll(struct caml_runtime_events_cursor *cursor,
             if (cursor->user_custom) {
               /* we have to have a message length of at least 3 */
               if (msg_length < 3) {
-                atomic_store(&cursor->cursor_in_poll, 0);
+                atomic_store(&cursor->cursor_state, CURSOR_IDLE);
                 return E_CORRUPT_STREAM;
               }
               if( !cursor->user_custom(domain_num, callback_data, buf[1],
@@ -752,7 +780,7 @@ caml_runtime_events_read_poll(struct caml_runtime_events_cursor *cursor,
     *events_consumed = consumed;
   }
 
-  atomic_store(&cursor->cursor_in_poll, 0);
+  atomic_store(&cursor->cursor_state, CURSOR_IDLE);
   return E_SUCCESS;
 }
 
@@ -1411,8 +1439,12 @@ CAMLprim value caml_ml_runtime_events_free_cursor(value wrapper) {
   struct caml_runtime_events_cursor *cursor = Cursor_val(wrapped_cursor);
 
   if (cursor != NULL) {
-    caml_runtime_events_free_cursor(cursor);
-    Cursor_val(wrapped_cursor) = NULL;
+    int ret = close_cursor(cursor);
+    if (ret != E_SUCCESS)
+      caml_failwith("Runtime_events: free_cursor called concurrently with "
+                    "read_poll, reentrant, or double close");
+    /* let the finalizer free the cursor, to avoid use-after-free
+       from any potentially concurrent calls */
   }
 
   CAMLreturn(Val_unit);
@@ -1435,10 +1467,6 @@ CAMLprim value caml_ml_runtime_events_read_poll(value wrapper,
 
   if (cursor == NULL) {
     caml_failwith("Runtime_events: invalid or closed cursor");
-  }
-
-  if (!cursor->cursor_open) {
-    caml_failwith("Runtime_events: cursor is not open");
   }
 
   intnat max_events;
