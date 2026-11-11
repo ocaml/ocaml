@@ -33,6 +33,11 @@ Working version
   the event stream alone.
   (Nick Barnes, review by Gabriel Scherer)
 
+- #15337: Ensure opportunistic GC work is recorded in runtime events, by
+  aggregating into spans to avoid flooding the event ring (or requiring the
+  GC verbosity bit to be set).
+  (Nick Barnes, review by ????)
+
 - #14936: On AArch64, drop the memory-model fences around the atomic
   read-modify-writes (`Atomic.exchange`, `Atomic.compare_and_set`,
   `Atomic.fetch_and_add`) when they run as an LSE atomic, which makes the
