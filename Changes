@@ -295,6 +295,11 @@ Working version
    test by Zane Hambly, reports by Stefan Muenzel, KC Sivaramakrishnan,
    Sacha-Élie Ayoun and Michael Bacarella)
 
+- #15491: Fix the unwind information of caml_runstack on s390x (wrong return
+  address offset) and of caml_c_call_stack_args on RISC-V with more than two
+  stack arguments, so that debuggers can unwind through them.
+  (Tim McGilchrist, review by ???)
+
 OCaml 5.6.0
 -----------
 
