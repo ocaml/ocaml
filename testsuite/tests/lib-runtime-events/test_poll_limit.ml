@@ -1,0 +1,19 @@
+(* TEST
+ include runtime_events;
+ {
+   bytecode;
+ }{
+   native;
+ }
+*)
+
+let () =
+  Runtime_events.start ();
+  (* create some events *)
+  Gc.full_major ();
+  let cursor = Runtime_events.create_cursor None in
+  let callbacks = Runtime_events.Callbacks.create () in
+  for n = 1 to 100 do
+    let processed = Runtime_events.read_poll cursor callbacks (Some n) in
+    assert (processed <= n)
+  done
