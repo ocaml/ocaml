@@ -184,7 +184,15 @@ static void runtime_events_teardown_from_stw_single(int remove_file) {
     munmap((void*)current_metadata, current_ring_total_size);
 
     if( remove_file ) {
-      unlink(current_ring_loc);
+      int rc = unlink(current_ring_loc);
+      if (rc < 0) {
+        char buf[1024];
+        char* res = caml_strerror(errno, buf, sizeof(buf));
+        if (res)
+          fprintf(stderr,
+                  "[ocaml] runtime_events: cannot delete %s: %s\n",
+                  current_ring_loc, res);
+      }
     }
 #endif
 
