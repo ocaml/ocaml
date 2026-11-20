@@ -102,6 +102,7 @@ static struct runtime_events_metadata_header *current_metadata = NULL;
 static size_t current_ring_total_size;
 static char_os *runtime_events_path;
 static char_os *current_ring_loc = NULL;
+static char_os *current_ring_dir = NULL;
 
 #ifdef _WIN32
 static HANDLE ring_file_handle;
@@ -301,16 +302,17 @@ static void runtime_events_create_from_stw_single(void) {
 
     int path_len, err;
 
-    dir = abspath(runtime_events_path);
-    if (!dir)
-      caml_fatal_error("runtime_events: cannot look up absolute path for: %s",
-                       runtime_events_path
-                       ? caml_stat_strdup_of_os(runtime_events_path) : ".");
+    if (!current_ring_dir) {
+      current_ring_dir = abspath(runtime_events_path);
+      if (!current_ring_dir)
+        caml_fatal_error("runtime_events: cannot look up absolute path for: %s",
+                        runtime_events_path
+                        ? caml_stat_strdup_of_os(runtime_events_path) : ".");
+    }
 
     path_len = snprintf_os(NULL, 0, T("%s") CAML_DIR_SEP T("%ld.events"),
-                             dir, pid);
+                            current_ring_dir, pid);
     if (path_len < 0) {
-      caml_stat_free(dir);
       caml_fatal_error("runtime_events: cannot format the ring buffer path");
     }
 
@@ -318,8 +320,8 @@ static void runtime_events_create_from_stw_single(void) {
     current_ring_loc = caml_stat_alloc((path_len + 1) * sizeof(char_os));
 
     err = snprintf_os(current_ring_loc, path_len + 1,
-                      T("%s") CAML_DIR_SEP T("%ld.events"), dir, pid);
-    caml_stat_free(dir);
+                      T("%s") CAML_DIR_SEP T("%ld.events"),
+                      current_ring_dir, pid);
     if (err != path_len) {
       caml_fatal_error("runtime_events: cannot format the ring buffer path");
     }
@@ -510,6 +512,8 @@ static void stw_teardown_runtime_events(
   Caml_global_barrier_if_final(num_participating) {
     int remove_file = *(int*)remove_file_data;
     runtime_events_teardown_from_stw_single(remove_file);
+    caml_stat_free(current_ring_dir);
+    current_ring_dir = NULL;
   }
 }
 
