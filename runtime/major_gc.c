@@ -1374,15 +1374,18 @@ static void realloc_mark_stack (struct mark_stack* stk)
   uintnat mark_stack_bsize = stk->size * sizeof(mark_entry);
   uintnat local_heap_bsize = caml_heap_size(Caml_state->shared_heap);
   uintnat factor = caml_mark_stack_prune_factor;
+  bool pruned = false;
 
-  /* The heuristic here, from PR #11284, compares the mark
-   * stack size to a bound based on the domain's own major heap
-   * size. That is not useful for many common multidomain
-   * workloads. TODO: fix this. */
+  /* The mark stack is compressed, rather than grown, when it exceeds
+   * a bound: 1/caml_mark_stack_prune_factor of this domain's own
+   * major heap size (PR #11284). Compression leaves large entries in
+   * place. So once the stack reaches the bound, we count its large
+   * entries: they are not counted against the bound, and the stack
+   * is sized to keep room for them.
+   *
+   * TODO: a domain also marks blocks in other domains' heaps, so the
+   * bound is not useful for many common multidomain workloads. */
   if (factor > 0 && mark_stack_bsize >= local_heap_bsize / factor) {
-    /* Over the bound. Decide whether the mark stack is "compressible"
-     * by counting large mark stack entries (which compression
-     * leaves). */
     for (uintnat i = 0; i < stk->count; ++i) {
       mark_entry* me = &stk->stack[i];
       if (me->end - me->start > BITS_PER_WORD)
@@ -1398,8 +1401,11 @@ static void realloc_mark_stack (struct mark_stack* stk)
                  CAML_PRIuNAT "). Compressing...\n",
                  mark_stack_bsize, local_heap_bsize, factor);
     mark_stack_prune(stk);
-    if (stk->count < stk->size)
+    /* Only stop here if compression left the stack under 2/3 full.
+     * Otherwise we could compress repeatedly, freeing little each time. */
+    if (stk->size > stk->count + stk->count / 2)
       return;
+    pruned = true;
   }
 
   /* Either the mark stack was below the bound or it did not
@@ -1420,8 +1426,12 @@ static void realloc_mark_stack (struct mark_stack* stk)
     return;
   }
 
-  caml_gc_log ("No room for growing mark stack. Compressing...\n");
-  mark_stack_prune(stk);
+  /* If we have already compressed the mark stack, compressing it
+   * again cannot make more room. */
+  if (!pruned) {
+    caml_gc_log ("No room for growing mark stack. Compressing...\n");
+    mark_stack_prune(stk);
+  }
   if (stk->count == stk->size)
     caml_fatal_error("no room to grow the mark stack");
 }
