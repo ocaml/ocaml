@@ -614,6 +614,14 @@ and transl_structure ~scopes loc fields cc rootpath final_env = function
         (fun fields ->
            transl_structure ~scopes loc fields cc rootpath final_env rem)
 
+and transl_include_aux ~scopes ~loc ~kind modl =
+  match kind with
+  | Tincl_structure -> transl_module ~scopes Tcoerce_none None modl
+  | Tincl_functor ccs ->
+      transl_include_functor ~generative:false modl ccs scopes loc
+  | Tincl_gen_functor ccs ->
+      transl_include_functor ~generative:true modl ccs scopes loc
+
 and transl_struct_item ~scopes fields rootpath item next =
   match item.str_desc with
   | Tstr_eval (expr, _) ->
@@ -709,15 +717,12 @@ and transl_struct_item ~scopes fields rootpath item next =
       in
       let body = rebind_idents 0 fields ids in
       let loc = of_location ~scopes incl.incl_loc in
-      let let_kind, modl =
+      let let_kind =
         match incl.incl_kind with
-        | Tincl_structure ->
-            pure_module modl, transl_module ~scopes Tcoerce_none None modl
-        | Tincl_functor ccs ->
-            Strict, transl_include_functor ~generative:false modl ccs scopes loc
-        | Tincl_gen_functor ccs ->
-            Strict, transl_include_functor ~generative:true modl ccs scopes loc
+        | Tincl_structure -> pure_module modl
+        | Tincl_functor _ | Tincl_gen_functor _ -> Strict
       in
+      let modl = transl_include_aux ~scopes ~loc ~kind:incl.incl_kind modl in
       Llet(let_kind, Pgenval, mid, modl, body)
 
   | Tstr_open od ->
@@ -1230,12 +1235,7 @@ let transl_store_structure ~scopes glob map prims aliases str =
                                  store_idents (pos + 1) idl))
             in
             let modl =
-              match incl.incl_kind with
-              | Tincl_structure -> transl_module ~scopes Tcoerce_none None modl
-              | Tincl_functor ccs ->
-                  transl_include_functor ~generative:false modl ccs scopes loc
-              | Tincl_gen_functor ccs ->
-                  transl_include_functor ~generative:true modl ccs scopes loc
+              transl_include_aux ~scopes ~loc ~kind:incl.incl_kind modl
             in
             Llet(Strict, Pgenval, mid,
                  Lambda.subst no_env_update subst modl,
@@ -1546,15 +1546,7 @@ let transl_toplevel_item ~scopes item =
       let ids = bound_value_identifiers incl.incl_type in
       let loc = of_location ~scopes incl.incl_loc in
       let modl = incl.incl_mod in
-      let modl =
-        match incl.incl_kind with
-        | Tincl_structure ->
-            transl_module ~scopes Tcoerce_none None modl
-        | Tincl_functor ccs ->
-            transl_include_functor ~generative:false modl ccs scopes loc
-        | Tincl_gen_functor ccs ->
-            transl_include_functor ~generative:true modl ccs scopes loc
-      in
+      let modl = transl_include_aux ~scopes ~loc ~kind:incl.incl_kind modl in
       let mid = Ident.create_local "include" in
       let rec set_idents pos = function
         [] ->
