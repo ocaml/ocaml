@@ -1330,8 +1330,8 @@ do_resume: {
 
     Instruct(PERFORM): {
       value cont;
-      struct stack_info* old_stack = domain_state->current_stack;
-      struct stack_info* parent_stack = Stack_parent(old_stack);
+      struct stack_info* parent_stack =
+        Stack_parent(domain_state->current_stack);
 
       check_trap_barrier_for_effect (domain_state);
       if (parent_stack == NULL) {
@@ -1342,6 +1342,8 @@ do_resume: {
       }
 
       Alloc_small(cont, 1, Cont_tag, Enter_gc);
+      /* Callbacks run by the allocation may have reallocated the stack */
+      struct stack_info* old_stack = domain_state->current_stack;
 
       sp -= 4;
       sp[0] = Val_long(domain_state->trap_sp_off);
