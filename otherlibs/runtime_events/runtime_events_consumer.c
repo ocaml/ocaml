@@ -673,6 +673,15 @@ caml_runtime_events_read_poll(struct caml_runtime_events_cursor *cursor,
                                       continue;
                                     }
           }
+          break;
+        case EV_INTERNAL:
+          if (ring_masked_pos + msg_length
+              != cursor->metadata.ring_size_elements) {
+             /* Padding records should only be at the end of the ring. */
+            atomic_store(&cursor->cursor_in_poll, 0);
+            return E_CORRUPT_STREAM;
+          }
+          break;
         }
       } else {
         // User events

@@ -134,6 +134,15 @@
       let finally () = Unix.unlink ring_file in
       Fun.protect ~finally @@ fun () ->
       with_ring ring_file @@ fun ~empty ~size ~original ~read_header ~write_header ~write_event_header ~write_metadata_header ->
+      (* A ring filled with padding records is corrupt: padding is only
+         valid at the end of the ring. *)
+      let parse path_pid =
+        if empty then
+          match parse path_pid with
+          | exception Failure _ -> 0
+          | _ -> assert false
+        else parse path_pid
+      in
       (* we must succeed parsing it as is *)
       let n = parse path_pid in
       if empty then
