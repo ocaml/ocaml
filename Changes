@@ -295,6 +295,11 @@ Working version
    test by Zane Hambly, reports by Stefan Muenzel, KC Sivaramakrishnan,
    Sacha-Élie Ayoun and Michael Bacarella)
 
+- #NNNN: `Runtime_events.read_poll` should let escaping exceptions
+  wedge/leak the cursor.
+  (Edwin Török, review by)
+
+
 OCaml 5.6.0
 -----------
 
