@@ -295,8 +295,9 @@ Working version
    test by Zane Hambly, reports by Stefan Muenzel, KC Sivaramakrishnan,
    Sacha-Élie Ayoun and Michael Bacarella)
 
-- #NNNN: `Runtime_events.read_poll` should let escaping exceptions
-  wedge/leak the cursor.
+- #15426: `Runtime_events.read_poll` should let escaping exceptions
+  wedge/leak the cursor, and invalid event names should not use up
+  an event id.
   (Edwin Török, review by)
 
 
