@@ -140,6 +140,11 @@ Working version
   GNU Make 3.81, the default make shipped on macOS.
   (Tim McGilchrist, review by Miod Vallat and David Allsopp)
 
+- #15431: Compile the native C stubs of the str, unix and runtime_events
+  libraries with the preprocessor definitions for native code, and with
+  the C compiler flags given only once.
+  (Sébastien Hinderer)
+
 ### Bug fixes:
 
 - #15252, #15368, #15369, #15371, #15380: check arguments to Unix.kill, waitpid,

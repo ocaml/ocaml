@@ -24,10 +24,12 @@ CAMLC := $(BEST_OCAMLC) $(STDLIBFLAGS)
 CAMLOPT := $(BEST_OCAMLOPT) $(STDLIBFLAGS)
 
 ifneq "$(CCOMPTYPE)" "msvc"
-OC_CFLAGS += -g
+OC_BYTECODE_CFLAGS += -g
+OC_NATIVE_CFLAGS += -g
 endif
 
-OC_CFLAGS += $(SHAREDLIB_CFLAGS)
+OC_BYTECODE_CFLAGS += $(SHAREDLIB_CFLAGS)
+OC_NATIVE_CFLAGS += $(SHAREDLIB_CFLAGS)
 
 # Compilation options
 COMPFLAGS=-absname -w +a-4-9-41-42-44-45-48 -warn-error +A -bin-annot -g \
@@ -197,7 +199,10 @@ else
 	  $(OC_CPPFLAGS) $(CPPFLAGS) $(OUTPUTOBJ)$@ -c $<
 endif # ifeq "$(COMPUTE_DEPS)" "true"
 
-%.n.$(O): OC_CFLAGS += $(OC_NATIVE_CFLAGS)
+%.b.$(O): OC_CFLAGS = $(OC_BYTECODE_CFLAGS)
+%.b.$(O): OC_CPPFLAGS = $(OC_BYTECODE_CPPFLAGS)
+%.n.$(O): OC_CFLAGS = $(OC_NATIVE_CFLAGS)
+%.n.$(O): OC_CPPFLAGS = $(OC_NATIVE_CPPFLAGS)
 
 ifeq "$(COMPUTE_DEPS)" "true"
 ifneq "$(COBJS_BYTECODE)" ""
