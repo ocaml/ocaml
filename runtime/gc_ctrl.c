@@ -148,17 +148,17 @@ CAMLprim value caml_gc_get(value v)
 
 #define Max(x,y) ((x) < (y) ? (y) : (x))
 
-static uintnat norm_pfree (uintnat p)
+static uintnat norm_pfree (intnat p)
 {
   return Max (p, 1);
 }
 
-static uintnat norm_custom_maj (uintnat p)
+static uintnat norm_custom_maj (intnat p)
 {
   return Max (p, 1);
 }
 
-static uintnat norm_custom_min (uintnat p)
+static uintnat norm_custom_min (intnat p)
 {
   return Max (p, 1);
 }

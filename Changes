@@ -1204,6 +1204,10 @@ OCaml 5.6.0
   times with a fractional part.
   (Prakhand Patel, report by KC Sivaramakrishnan, review by Stefan Muenzel)
 
+- #15370, #15433: clamp negative `space_overhead` and custom ratios in
+  `Gc.set`
+  (Kaushik Muthukumar, report by KC Sivaramakrishnan)
+
 OCaml 5.5.1
 -----------
 
