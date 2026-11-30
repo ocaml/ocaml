@@ -218,6 +218,7 @@ tools/ci/inria/dune-build/script text eol=lf
 tools/ci/inria/launch text eol=lf
 tools/ci/inria/main/script text eol=lf
 tools/ci/inria/other-configs/script text eol=lf
+tools/ci/inria/run-with-log text eol=lf
 tools/ci/inria/sanitizers/script text eol=lf
 tools/ci/inria/slow-machines/script text eol=lf
 tools/ci/inria/step-by-step-build/script text eol=lf
