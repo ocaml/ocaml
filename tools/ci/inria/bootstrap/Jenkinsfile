@@ -15,6 +15,9 @@
 
 /* Pipeline for the bootstrap job on Inria's CI */
 
+/* This file uses the declarative Pipeline syntax,
+   see tools/ci/inria/README.md */
+
 /* Make sure the OCaml compiler can still be bootstrapped */
 
 pipeline {

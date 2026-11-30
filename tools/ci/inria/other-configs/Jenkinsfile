@@ -15,6 +15,9 @@
 
 /* Pipeline for the other-configs job on Inria's CI */
 
+/* This file uses the declarative Pipeline syntax,
+   see tools/ci/inria/README.md */
+
 /* Test various other compiler configurations */
 
 pipeline {

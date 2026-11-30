@@ -15,6 +15,9 @@
 
 /* Pipeline for the step-by-step-build job on Inria's CI */
 
+/* This file uses the declarative Pipeline syntax,
+   see tools/ci/inria/README.md */
+
 /* Build OCaml the legacy way (without using the world.opt target) */
 
 pipeline {
