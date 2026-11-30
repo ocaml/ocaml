@@ -79,7 +79,8 @@ Error: Signature mismatch:
        The type "([< `A of < num : int; .. > ] as 'a) t * 'a"
        is not equal to the type
          "int * [< `A of < num : int; .. > & < num : int; .. > ]"
-       Types for tag "`A" are incompatible
+       In tag "`A", type "< num : int; .. >" is not equal to type
+         "< num : int; .. >"
 |}]
 
 (* This case of a module not matching it's own signature is due to
@@ -112,7 +113,8 @@ Error: In module "M":
            constraint 'a = [< `A of < num : int; .. > ]
        The type "[< `A of < num : int; .. > & < num : int; .. > ]"
        is not equal to the type "[< `A of < num : int; .. > ]"
-       Types for tag "`A" are incompatible
+       In tag "`A", type "< num : int; .. >" is not equal to type
+         "< num : int; .. >"
 |}]
 
 (* Again, this should be accepted. *)
