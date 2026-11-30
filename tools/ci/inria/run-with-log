@@ -1,0 +1,71 @@
+#!/bin/sh
+#**************************************************************************
+#*                                                                        *
+#*                                 OCaml                                  *
+#*                                                                        *
+#*                           Sebastien Hinderer                           *
+#*                                                                        *
+#*   Copyright 2026 Institut National de Recherche en Informatique et     *
+#*     en Automatique.                                                    *
+#*                                                                        *
+#*   All rights reserved.  This file is distributed under the terms of    *
+#*   the GNU Lesser General Public License version 2.1, with the          *
+#*   special exception on linking described in the file LICENSE.          *
+#*                                                                        *
+#**************************************************************************
+
+# Usage: run-with-log LOG COMMAND
+#
+# Run the shell command COMMAND (a single argument) for one configuration
+# of a Pipeline job of Inria's CI (see common.groovy). Its output is shown
+# to Jenkins and also kept in the file ci/LOG of the temporary directory
+# of the workspace (workspace@tmp, next to the current directory), to be
+# attached to the e-mail if the configuration fails. The exit status is
+# the one of COMMAND.
+#
+# Constraints, and what they imply:
+# 1. The output must go both to Jenkins, which stops a configuration that
+#    prints nothing for too long, and to the file: it goes through tee.
+# 2. The exit status of a pipeline is the one of its last command (tee),
+#    and sh may not be bash (no pipefail): COMMAND writes its own status
+#    to the file ci/status, read after the pipeline.
+# 3. COMMAND may remove the untracked files of the source tree: the files
+#    of this script live in workspace@tmp.
+# 4. On Windows, COMMAND may kill the processes named tee.exe: a copy of
+#    tee under another name, ci/ci-tee, is used there (elsewhere, tee may be
+#    a BusyBox applet or a shell builtin, which cannot be renamed).
+# COMMAND runs in a subshell, so that an exit in it cannot skip the
+# recording of its status, and a missing status counts as a failure. Only
+# COMMAND is traced (set -x), not this script.
+
+set -e
+
+if [ $# -ne 2 ]; then
+  echo "usage: $0 LOG COMMAND" >&2
+  exit 2
+fi
+log=$1
+cmd=$2
+
+ci="../$(basename "$PWD")@tmp/ci"
+mkdir -p "$ci"
+
+# A file of a former build may still be open (on Windows, by a copy of tee
+# left by an interrupted build); the log has another name, so it can stay
+rm -f "$ci/status" "$ci"/*.log || true
+
+case "$(uname -s)" in
+  CYGWIN*|MINGW*|MSYS*)
+    # If the copy cannot be replaced, it is in use (see above): it is the
+    # same program, so it can be used
+    cp "$(command -v tee)" "$ci/ci-tee" || test -x "$ci/ci-tee"
+    tee="$ci/ci-tee";;
+  *)
+    tee=tee;;
+esac
+
+{ (eval "set -x; $cmd") && status=0 || status=$?
+  echo "$status" > "$ci/status"; } 2>&1 | "$tee" "$ci/$log"
+
+status=$(cat "$ci/status") || status=1
+exit "${status:-1}"

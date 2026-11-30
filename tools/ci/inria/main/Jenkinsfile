@@ -1,0 +1,43 @@
+/**************************************************************************/
+/*                                                                        */
+/*                                 OCaml                                  */
+/*                                                                        */
+/*                           Sebastien Hinderer                           */
+/*                                                                        */
+/*   Copyright 2026 Institut National de Recherche en Informatique et     */
+/*     en Automatique.                                                    */
+/*                                                                        */
+/*   All rights reserved.  This file is distributed under the terms of    */
+/*   the GNU Lesser General Public License version 2.1, with the          */
+/*   special exception on linking described in the file LICENSE.          */
+/*                                                                        */
+/**************************************************************************/
+
+/* Pipeline for the main job on Inria's CI */
+
+/* This file uses the scripted Pipeline syntax,
+   see tools/ci/inria/README.md */
+
+/* Configure, build and test OCaml on every active machine */
+
+def common
+def branch
+
+/* Load the shared code from the source tree of the branch being built.
+   Reading it requires a checkout of the branch, hence a workspace on a
+   machine: node() allocates one for the duration of the block.
+   Any machine would do; ocaml-linux-64 is the one the other jobs use. */
+node('ocaml-linux-64') {
+  branch = checkout(scm).GIT_BRANCH
+  common = load('tools/ci/inria/common.groovy')
+}
+
+currentBuild.displayName = "${branch}-#${env.BUILD_NUMBER}"
+
+common.buildConfigurations(
+  job: 'main',
+  branch: branch,
+  label: 'active',
+  flambda: ['false'],
+  command: './tools/ci/inria/launch ./tools/ci/inria/main/script',
+  timeout: 40)
