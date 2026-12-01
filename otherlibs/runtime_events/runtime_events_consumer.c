@@ -1005,10 +1005,14 @@ static int user_events_call_callback_list(
   CAMLreturnT(int, 1);
 }
 
-/* Returns Val_none if the event is unknown and of type
-   EV_USER_ML_TYPE_CUSTOM (see caml_runtime_events_user_resolve), or if the
-   resolved event's type does not match event_type, in which case
-   *corrupt_stream is also set. */
+/* Returns Val_none in two kinds of case.
+   - The event is unknown and of type EV_USER_ML_TYPE_CUSTOM (see
+     caml_runtime_events_user_resolve), or it cannot be registered because
+     this process has reached the maximum number of user events. The caller
+     skips the event.
+   - The event's name is not terminated, or the resolved event's type does
+     not match event_type. The stream is corrupt: holder->corrupt_stream is
+     set, and the caller stops. */
 static value caml_runtime_events_user_resolve_cached(
   value wrapper_root, uintnat event_id, char* event_name,
   ev_user_ml_type event_type, struct callbacks_exception_holder *holder)
@@ -1043,15 +1047,20 @@ static value caml_runtime_events_user_resolve_cached(
     cache_hit = true;
   } else {
     // we never encountered this ID
-    caml_result res = caml_runtime_events_user_resolve(event_name, event_type);
-    value* exc = caml_result_find_exception(&res);
-    if (exc) {
-      *holder->exception = *exc;
-      holder->corrupt_stream = 1;
+    if (strnlen(event_name, RUNTIME_EVENTS_CUSTOM_EVENT_ID_LENGTH)
+        == RUNTIME_EVENTS_CUSTOM_EVENT_ID_LENGTH) {
+      // the producer always terminates the name
+      holder->corrupt_stream = true;
       CAMLreturn(Val_none);
-    } else {
-      event = res.data;
     }
+    caml_result res = caml_runtime_events_user_resolve(event_name, event_type);
+    if (caml_result_is_exception(res)) {
+      // The name is valid, so the registration failed because this process
+      // has reached the maximum number of user events. The event will never
+      // be readable through this cursor: skip it.
+      CAMLreturn(Val_none);
+    }
+    event = res.data;
   }
 
   // The event is resolved by name, or by a previously cached ID, independently
@@ -1120,9 +1129,10 @@ static int ml_user_unit(int domain_id, void *callback_data, int64_t timestamp,
                                                          EV_USER_ML_TYPE_UNIT,
                                                   holder);
 
-  // Val_none is only returned for a corrupt stream here
+  // Val_none is returned for a corrupt stream, in which case we stop, or
+  // for an event that cannot be registered, in which case we skip it
   if (event == Val_none) {
-    CAMLreturnT(int, 0);
+    CAMLreturnT(int, !holder->corrupt_stream);
   }
 
   callback_list = user_events_find_callback_list_for_event_type(callbacks_root,
@@ -1164,9 +1174,10 @@ static int ml_user_span(int domain_id, void *callback_data, int64_t timestamp,
                                                           EV_USER_ML_TYPE_SPAN,
                                     holder);
 
-  // Val_none is only returned for a corrupt stream here
+  // Val_none is returned for a corrupt stream, in which case we stop, or
+  // for an event that cannot be registered, in which case we skip it
   if (event == Val_none) {
-    CAMLreturnT(int, 0);
+    CAMLreturnT(int, !holder->corrupt_stream);
   }
 
   callback_list = user_events_find_callback_list_for_event_type(callbacks_root,
@@ -1207,9 +1218,10 @@ static int ml_user_int(int domain_id, void *callback_data,
                                    EV_USER_ML_TYPE_INT,
                                     holder);
 
-  // Val_none is only returned for a corrupt stream here
+  // Val_none is returned for a corrupt stream, in which case we stop, or
+  // for an event that cannot be registered, in which case we skip it
   if (event == Val_none) {
-    CAMLreturnT(int, 0);
+    CAMLreturnT(int, !holder->corrupt_stream);
   }
 
   callback_list = user_events_find_callback_list_for_event_type(callbacks_root,
