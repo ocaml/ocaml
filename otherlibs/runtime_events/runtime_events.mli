@@ -675,6 +675,10 @@ module User : sig
       consumed by other tools. These events can carry known data types or custom
       values. The current maximum number of user events is 8192.
 
+      A consumer registers each user event that it reads, so those events
+      count towards the maximum. Once a consumer has reached the maximum,
+      [read_poll] skips the events whose names are not yet registered.
+
       @since 5.1 *)
 
   type tag = ..
