@@ -936,6 +936,9 @@ OCaml 5.6.0
 
 ### Bug fixes:
 
+- #15436, #15446: Fix `#remove_directory "+dir"`.
+  (adithn875, report by nick-maggio, review by Octachron)
+
 - #15290, #15394: Fix out-of-bounds reads in `Str.replace_matched`: raise
   `Invalid_argument` when a group referenced by the replacement extends past
   the end of the supplied string.
