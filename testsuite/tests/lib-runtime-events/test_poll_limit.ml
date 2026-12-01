@@ -49,4 +49,10 @@ let () =
     assert (n = 0 && !seen = 3);
     (* seen stays the same *)
     let _ : int = Runtime_events.read_poll cursor counting None in
-    assert (!seen = 3)
+    assert (!seen = 3);
+
+    (* user events count against the limit *)
+    Runtime_events.User.write ev ();
+    Runtime_events.User.write ev ();
+    let n : int = Runtime_events.read_poll cursor callbacks (Some 1) in
+    assert (n = 1)
