@@ -426,7 +426,7 @@ runtime_events_error
 caml_runtime_events_read_poll(struct caml_runtime_events_cursor *cursor,
                          void *callback_data, uintnat max_events,
                          uintnat *events_consumed) {
-  int consumed = 0;
+  uintnat consumed = 0;
   int start_domain = cursor->next_read_domain;
   uint64_t ring_head, ring_tail;
   int early_exit = 0;
@@ -458,7 +458,10 @@ caml_runtime_events_read_poll(struct caml_runtime_events_cursor *cursor,
      This is necessary because in the case where the consumer can't keep up
      with message production (i.e max_events is hit each time) it ensures that
      messages are read from all domains, rather than just the first. */
-  for (int i = 0; i < cursor->metadata.max_domains && !early_exit; i++) {
+  for (int i = 0;
+       i < cursor->metadata.max_domains && !early_exit &&
+       (max_events == 0 || consumed < max_events);
+       i++) {
     int domain_num = (start_domain + i) % cursor->metadata.max_domains;
     uint64_t offset =
           cursor->metadata.headers_offset +
