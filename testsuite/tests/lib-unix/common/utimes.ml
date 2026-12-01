@@ -27,12 +27,14 @@ let check tm =
   let tm' = (Unix.stat txt).Unix.st_mtime in
   Printf.printf "tm ~ tm' (%B)\n" (close tm tm')
 
+let test tm =
+  Unix.utimes txt tm tm;
+  check tm
+
 let () =
   let oc = open_out_bin txt in
   close_out oc;
-  let tm = 1508391026.124 in
-  Unix.utimes txt tm tm;
-  check tm;
+  List.iter test [1508391026.124; -2.25; -100.; -100.5];
   let tn = Unix.time () in
   Unix.utimes txt 0. 0.;
   check tn
