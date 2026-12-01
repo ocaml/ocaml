@@ -302,6 +302,10 @@ Working version
   now counted.
   (Edwin Török, report by KC Sivaramakrishnan, review by)
 
+- #15438: `Runtime_events.read_poll` no longer exceeds its event limit when
+  more than one domain has pending events.
+  (Nick Barnes, review by Tim McGilchrist and Edwin Török)
+
 OCaml 5.6.0
 -----------
 
