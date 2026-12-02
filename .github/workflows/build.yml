@@ -111,6 +111,8 @@ jobs:
               lldb
           - id: opam
             name: opam installation
+            dependencies: >-
+              opam
           - id: debug
             name: extra (debug)
           - id: debug-s4096
