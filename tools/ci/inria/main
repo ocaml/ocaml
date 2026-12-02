@@ -291,7 +291,7 @@ case $NODE_NAME in
 esac
 
 main_build() {
-  eval ./configure \
+  eval tools/ci/run-configure.sh \
     "$CCOMP" $build $host --prefix='$instdir' $confoptions
 
   grep -q '^NATIVE_COMPILER=false' Makefile.config && make_native=false
