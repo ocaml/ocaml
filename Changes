@@ -7,6 +7,9 @@ OCaml 4.14 maintenance version
   (David Allsopp and Antonin Décimo, report by Kate Deplaix, review by
    Antonin Décimo)
 
+- #15452, OSEC-2026-22: correct Windows implementation on error paths.
+  (David Allsopp, review by Nicolás Ojeda Bär)
+
 OCaml 4.14.5 (6 November 2026)
 -------------------------------
 
