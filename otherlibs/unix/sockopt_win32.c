@@ -190,7 +190,7 @@ CAMLexport value caml_unix_setsockopt_aux(const char * name,
     break;
   case TYPE_TIMEVAL: {
     double sec = Double_val(val);
-    double ms = round(sec * 1e3);
+    double ms = round(sec * MSEC_PER_SEC);
     /* Reject negative, NaN and out-of-range values. */
     if (!(sec >= 0.0 && ms < (double) MAXDWORD))
       caml_unix_error(EINVAL, name, Nothing);
