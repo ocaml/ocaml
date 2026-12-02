@@ -23,7 +23,7 @@ instdir="$HOME/ocaml-tmp-install-$$"
 # Make sure the repository is clean
 git clean -q -f -d -x
 
-./configure --prefix "$instdir" --disable-dependency-generation
+tools/ci/run-configure.sh --prefix "$instdir" --disable-dependency-generation
 make $jobs world
 make $jobs opt
 make $jobs opt.opt
