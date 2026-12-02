@@ -114,6 +114,8 @@ jobs:
               language-pack-nl
           - id: opam
             name: opam installation
+            dependencies: >-
+              opam
           - id: debug
             name: extra (debug)
           - id: debug-s4096
