@@ -148,6 +148,7 @@ type control =
          [small_heap_limit]
        - less than [small_heap_limit + (live data size) * space overhead]
          when live data is smaller than [small_heap_limit]
+       Values below 1 are treated as 1.
        Default: 120. *)
 
     verbose : int;
@@ -219,6 +220,7 @@ type control =
         in-heap overhead.
         Note: this only applies to values allocated with
         [caml_alloc_custom_mem] (e.g. bigarrays).
+        Values below 1 are treated as 1.
         Default: 44.
         @since 4.08 *)
 
@@ -229,6 +231,7 @@ type control =
         heap. Expressed as a percentage of minor heap size.
         Note: this only applies to values allocated with
         [caml_alloc_custom_mem] (e.g. bigarrays).
+        Values below 1 are treated as 1.
         Default: 100.
         @since 4.08 *)
 
