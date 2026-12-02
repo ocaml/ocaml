@@ -153,7 +153,7 @@ CAMLexport value caml_unix_getsockopt_aux(const char * name,
     }
     break;
   case TYPE_TIMEVAL:
-    res = caml_copy_double((double) optval.ms / 1e3);
+    res = caml_copy_double((double) optval.ms / MSEC_PER_SEC);
     break;
   case TYPE_UNIX_ERROR:
     if (optval.i == 0) {
