@@ -78,6 +78,10 @@ Working version
   indentation following an escaped newline.
   (Nicolás Ojeda Bär, report by Chet Murthy, review by Florian Angeletti)
 
+- #15449: Avoid an allocation when we try to concat an empty string with
+  another string.
+  (Romain Calascibetta, review by Nicolás Ojeda Bär)
+
 ### Other libraries:
 
 - #15121: Add support for `O_NOFOLLOW` to the `Unix` library, only implemented
