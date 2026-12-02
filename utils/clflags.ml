@@ -95,7 +95,7 @@ and target_bindir =                     (* -launch-method ... *)
   ref Config.target_bindir
 and launch_method =
   ref Config.launch_method
-and search_method =                     (* -search-method ... *)
+and search_method =                     (* -runtime-search ... *)
   ref Config.search_method
 and plugin = ref false                  (* -plugin ... *)
 and principal = ref false               (* -principal *)
