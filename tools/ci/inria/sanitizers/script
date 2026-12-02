@@ -85,7 +85,7 @@ sanitizers="-fsanitize=address -fsanitize-trap=$ubsan"
 
 # Don't optimize too much to get better backtraces of errors
 
-./configure \
+tools/ci/run-configure.sh \
   CC=$clang \
   CFLAGS="-O1 -fno-omit-frame-pointer $sanitizers" \
   LDFLAGS="$sanitizers" \
@@ -123,7 +123,7 @@ echo "======== clang ${llvm_version}, thread sanitizer ========"
 
 git clean -q -f -d -x
 
-./configure \
+tools/ci/run-configure.sh \
   CC=$clang \
   --enable-tsan \
   CPPFLAGS="-DTSAN_INSTRUMENT_ALL" \
