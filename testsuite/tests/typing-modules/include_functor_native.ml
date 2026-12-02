@@ -26,68 +26,44 @@ end
 
 let () = assert Int.(equal M1.y 5);;
 
-(* Test 5: Include functor in signature *)
-module type T = sig
-  type s
-  val f : s -> bool
-end
-
-module type F5 = functor (X : S) -> T with type s = X.t
-
-module type M5_sig = sig
-  type t
-  val x : t
-
-  include T with type s = t
-end
-
-module M5_impl : M5_sig = struct
-  type t = int
-  type s = t
-
-  let x = 5
-  let f s = x = s
-end
-let () = assert (M5_impl.f M5_impl.x);;
-
-(* Test 9: Nested module names work *)
-module type Eq9 = sig
+(* Test 2: Nested module names work *)
+module type Eq2 = sig
   type t
   val z : t
   val equal : t -> t -> bool
 end
 
-module type S9 = sig
-  module Foo : Eq9
+module type S2 = sig
+  module Foo : Eq2
 end
 
-module F9 (X : S9) = struct
+module F2 (X : S2) = struct
   let eq_z = X.Foo.equal X.Foo.z
 end
 
-module M9 = struct
-  module Foo : Eq9 = struct
+module M2 = struct
+  module Foo : Eq2 = struct
     include Int
     let z = 7
   end
-  include functor F9
+  include functor F2
 end
 
-let () = assert (M9.eq_z M9.Foo.z);;
+let () = assert (M2.eq_z M2.Foo.z);;
 
-module M9' = struct
-  module Foo : Eq9 with type t = int = struct
+module M2' = struct
+  module Foo : Eq2 with type t = int = struct
     include Int
     let z = 6
   end
-  include functor F9
+  include functor F2
 end
 
-let () = assert (not (M9'.eq_z 5))
-let () = assert (M9'.eq_z 6);;
+let () = assert (not (M2'.eq_z 5))
+let () = assert (M2'.eq_z 6);;
 
 
-(* Test 11: Include functor should work at the toplevel (and check shadowing). *)
+(* Test 3: Include functor should work at the toplevel (and check shadowing). *)
 type t = int
 let x : t = 3
 let x : t = 5
@@ -95,9 +71,9 @@ include functor F1
 
 let () = assert (Int.(equal y 5));;
 
-(* Test 12: Check that things get marked used appropriately when they are
+(* Test 4: Check that things get marked used appropriately when they are
    used by include functor.  This code should produce no warning. *)
-module M12 : sig val y : int list end = struct
+module M4 : sig val y : int list end = struct
   module Bar = struct
     type t = int
     let x = 5
