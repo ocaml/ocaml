@@ -85,7 +85,7 @@ sanitizers="-fsanitize=address -fsanitize-trap=$ubsan"
 
 # Don't optimize too much to get better backtraces of errors
 
-./configure \
+tools/ci/run-configure.sh \
   CC=$clang \
   CFLAGS="-O1 -fno-omit-frame-pointer $sanitizers" \
   LDFLAGS="$sanitizers" \
@@ -125,7 +125,7 @@ echo "======== clang ${llvm_version}, thread sanitizer ========"
 # # Select thread sanitizer
 # # Don't optimize too much to get better backtraces of errors
 
-# ./configure \
+# tools/ci/run-configure.sh \
 #   CC=$clang \
 #   CFLAGS="-O1 -fno-omit-frame-pointer -fsanitize=thread" \
 #   --disable-stdlib-manpages --enable-dependency-generation
