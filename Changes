@@ -1210,6 +1210,10 @@ OCaml 5.6.0
   milliseconds rather than seconds.
   (Nicolás Ojeda Bär, report by Thomas Gazagnaire, review by Antonin Décimo)
 
+- #15413: on Windows, Unix.stat and Unix.lstat no longer fail on Unix-domain
+  socket.
+  (Nicolás Ojeda Bär, report by Thomas Gazagnaire, review by Antonin Décimo)
+
 OCaml 5.5.1
 -----------
 
