@@ -48,7 +48,8 @@ jobs:
           PREFIX="$HOME/.local"
           echo "$PREFIX/bin" >> "$GITHUB_PATH"
           set -x
-          ./configure --disable-warn-error --disable-ocamldoc \
+          ./configure \
+              --disable-warn-error --disable-ocamldoc \
               --disable-ocamltest --disable-stdlib-manpages \
               --prefix="$PREFIX" || failed=$?
           if ((failed)) ; then set +x
@@ -90,7 +91,8 @@ jobs:
       - name: Configure, build and install Linux-to-Windows OCaml
         run: |
           set -x
-          ./configure --prefix="$HOME/cross" --target=x86_64-w64-mingw32 \
+          ./configure \
+              --prefix="$HOME/cross" --target=x86_64-w64-mingw32 \
               TARGET_LIBDIR="$TESTDIR" || failed=$?
           if ((failed)) ; then set +x
             echo ; echo "::group::config.log content ($(wc -l config.log) lines)"
@@ -164,7 +166,8 @@ jobs:
       - name: Configure, build and install Linux-to-Windows OCaml
         run: |
           set -x
-          ./configure --prefix="$HOME/cross" --target=aarch64-linux-gnu \
+          ./configure \
+              --prefix="$HOME/cross" --target=aarch64-linux-gnu \
               || failed=$?
           if ((failed)) ; then set +x
             echo ; echo "::group::config.log content ($(wc -l config.log) lines)"
@@ -252,7 +255,8 @@ jobs:
           # `pthread_cancel` isn't available on Android, so the result
           # program should _not_ be run with cleanup on exit (so no
           # `c=1` in `OCAMLRUNPARAM`)
-          ./configure --prefix="$HOME/cross" --target=$TARGET \
+          ./configure \
+              --prefix="$HOME/cross" --target=$TARGET \
               TARGET_LIBDIR="/dummy/directory" \
               CC="$DIR/clang --target=$TARGET" \
               AR="$DIR/llvm-ar" \

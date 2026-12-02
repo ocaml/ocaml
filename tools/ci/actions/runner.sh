@@ -56,12 +56,13 @@ EOF
   # arguments requiring spaces from the workflows.
   # $CONFIG_ARG also appears last to allow settings specified here to be
   # overridden by the workflows.
-  call-configure --prefix="$PREFIX" \
-                 --docdir="$PREFIX/doc/ocaml" \
-                 --enable-flambda-invariants \
-                 --enable-ocamltest \
-                 --enable-native-toplevel \
-                 -C $CONFIG_ARG
+  call-configure \
+    --prefix="$PREFIX" \
+    --docdir="$PREFIX/doc/ocaml" \
+    --enable-flambda-invariants \
+    --enable-ocamltest \
+    --enable-native-toplevel \
+    -C $CONFIG_ARG
 }
 
 Build () {
@@ -300,9 +301,10 @@ BasicCompiler () {
   local failed
   trap ReportBuildStatus ERR
 
-  call-configure --disable-debug-runtime \
-                 --disable-instrumented-runtime \
-                 --enable-ocamltest \
+  call-configure \
+    --disable-debug-runtime \
+    --disable-instrumented-runtime \
+    --enable-ocamltest \
 
   # Need a runtime
   make -j coldstart || failed=$?
