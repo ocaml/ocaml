@@ -100,6 +100,10 @@ Working version
 
 ### Manual and documentation:
 
+- #15372, #15400: document that the seeded hash and equality functions of a
+  hashed type should avoid accessing the table.
+  (KC Sivaramakrishnan, review by Florian Angeletti)
+
 - #15216: document the security issue reporting process with a SECURITY.md file
   (Edwin Török, suggested by Xavier Leroy, review by Xavier Leroy)
 
@@ -126,6 +130,10 @@ Working version
   and objects.
   (Florian Angeletti, review by Alistair O'Brien and Gabriel Scherer)
 
+- #15409: simplify some rare error message by always using a two-point
+   comparison.
+  (Florian Angeletti, review by Stefan Muenzel)
+
 ### Build system:
 
 - #10837: Build native-code compilers on FreeBSD/powerpc64le and
@@ -136,6 +144,11 @@ Working version
   GNU Make 3.81, the default make shipped on macOS.
   (Tim McGilchrist, review by Miod Vallat and David Allsopp)
 
+- #15431: Compile the native C stubs of the str, unix and runtime_events
+  libraries with the preprocessor definitions for native code, and with
+  the C compiler flags given only once.
+  (Sébastien Hinderer)
+
 ### Bug fixes:
 
 - #15252, #15368, #15369, #15371, #15380: check arguments to Unix.kill, waitpid,
@@ -145,6 +158,11 @@ Working version
   numbers, runtime event integers and type IDs. Check the event registration
   limit and Bigarray slice arity.
   (KC Sivaramakrishnan, review by Stefan Muenzel)
+
+- #15251, #15272: fix float formatting with an absurd width or precision
+  building a string of bogus length instead of raising Out_of_memory.
+  (Prakhand Patel, report by KC Sivaramakrishnan, review by Stefan Muenzel
+  and Florian Angeletti)
 
 - #14602: on Windows, Sys.rename and Unix.rename now succeed when the
   destination is an existing read-only file, as on POSIX systems.
@@ -165,9 +183,20 @@ Working version
   (Gabriel Scherer, report by Alperer Keleş,
    review by Vincent Laviron and Florian Angeletti)
 
+- oxcaml/8030, #15326, #15339: fix a pattern-matching miscompilation
+  when the scrutinee is mutated during matching (for example by `when` guards),
+  in presence of or-pattern: this is leftover issue after #7241.
+  (Vincent Laviron and Gabriel Scherer, report by Mark Shinwell,
+   review by Vincent Laviron)
+
 - #7826, #15139: Cache free variable computations to avoid quadratic
   blowups in pathological cases
   (Vincent Laviron, report by Pierre-Marie Pédrot, review by Stefan Muenzel)
+
+* #15142, #15165: Fix variance composition when composing a possibly invariant
+  type constructor with a possibly injective bivariant type constructor.
+  (Demetrios Agourakis, report by Leo White,
+   review by Jacques Garrigue and Florian Angeletti)
 
 * #14987, #15164: Reject `[%atomic.loc]` on polymorphic atomic record fields
   to prevent unsound writes through their locations. Ordinary reads of these
@@ -1175,9 +1204,15 @@ OCaml 5.6.0
   times with a fractional part.
   (Prakhand Patel, report by KC Sivaramakrishnan, review by Stefan Muenzel)
 
-- #?????: on Windows, Unix.stat and Unix.lstat no longer fail on Unix-domain
+- #15412: on Windows, `Unix.setsockopt_float` and `Unix.getsockopt_float`
+  incorrectly handled `SO_RCVTIMEO` and `SO_SNDTIMEO`. The fractional part of
+  the argument would be discarded and the integer part would be interpreted as
+  milliseconds rather than seconds.
+  (Nicolás Ojeda Bär, report by Thomas Gazagnaire, review by Antonin Décimo)
+
+- #15413: on Windows, Unix.stat and Unix.lstat no longer fail on Unix-domain
   socket.
-  (Nicolás Ojeda Bär, report by Thomas Gazagnaire)
+  (Nicolás Ojeda Bär, report by Thomas Gazagnaire, review by Antonin Décimo)
 
 OCaml 5.5.1
 -----------
