@@ -92,14 +92,14 @@ CAMLexport char * caml_strerror(int errnum, char * buf, size_t buflen)
 #define EWOULDBLOCK (-1)
 #endif
 
-CAMLexport void caml_sys_error(value arg)
+CAMLexport value caml_exception_sys_error_errno(value arg, int errnum)
 {
   CAMLparam1 (arg);
   char * err;
   char buf[1024];
   CAMLlocal1 (str);
 
-  err = caml_strerror(errno, buf, sizeof(buf));
+  err = caml_strerror(errnum, buf, sizeof(buf));
   if (arg == NO_ARG) {
     str = caml_copy_string(err);
   } else {
@@ -110,17 +110,27 @@ CAMLexport void caml_sys_error(value arg)
     memcpy(&Byte(str, arg_len), ": ", 2);
     memcpy(&Byte(str, arg_len + 2), err, err_len);
   }
-  caml_raise_sys_error(str);
-  CAMLnoreturn;
+  CAMLreturn(caml_exception_sys_error(str));
+}
+
+CAMLexport value caml_exception_sys_io_error(value arg, int errnum)
+{
+  if (errnum == EAGAIN || errnum == EWOULDBLOCK) {
+    return caml_exception_sys_blocked_io();
+  } else {
+    return caml_exception_sys_error_errno(arg, errnum);
+  }
+}
+
+CAMLexport void caml_sys_error(value arg)
+{
+  caml_raise(caml_exception_sys_error_errno(arg, errno));
 }
 
 CAMLexport void caml_sys_io_error(value arg)
 {
-  if (errno == EAGAIN || errno == EWOULDBLOCK) {
-    caml_raise_sys_blocked_io();
-  } else {
-    caml_sys_error(arg);
-  }
+  int errnum = errno;
+  caml_raise(caml_exception_sys_io_error(arg, errnum));
 }
 
 /* Check that [name] can safely be used as a file path */
