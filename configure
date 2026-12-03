@@ -25285,6 +25285,8 @@ fi
   case $DIFF in #(
   diff) :
     flags_to_test='--strip-trailing-cr -u' ;; #(
+  patdiff) :
+    flags_to_test='-keep-whitespace' ;; #(
   *) :
      ;;
 esac
