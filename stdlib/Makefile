@@ -117,6 +117,13 @@ else ifeq "$(TOOLCHAIN)" "msvc"
 header.obj: OC_CFLAGS += /GS- /Os
 tmpheader.exe: OC_LDFLAGS += /NOCOFFGRPINFO /subsystem:console
 HEADERLIBS = kernel32.lib
+ifeq "$(filter msvc clang, $(subst -, , $(OCAML_CC_VENDOR)))" "msvc clang"
+# Prevent Clang 21 and later from synthesizing a call to wcslen when building
+# header.obj by passing -fno-builtin-wcslen. As tmpheader.exe is solely linked
+# with kernel32.lib but not with the CRT, wcslen isn't found and the linker
+# errors.
+OC_CFLAGS += -fno-builtin-wcslen
+endif
 else
 HEADERLIBS =
 endif

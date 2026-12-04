@@ -81,6 +81,9 @@ DEP_FLAGS =
 endif
 COMPUTE_DEPS=@compute_deps@
 
+# The C compiler vendor
+OCAML_CC_VENDOR = @ocaml_cc_vendor@
+
 BUILD_PATH_LOGICAL = @srcdir_abs@
 BUILD_PATH_PHYSICAL = @srcdir_abs_real@
 BUILD_MAP_FLAGS = @build_map_flags@
