@@ -12,6 +12,6 @@ let () =
       List.iter (fun t ->
           Unix.setsockopt_float s opt t;
           Printf.printf "%s %g -> %g\n" name t (Unix.getsockopt_float s opt))
-        [2.5; 0.25; 0.0])
+        [2.5; 0.5; 0.0])
     [ ("SO_RCVTIMEO", Unix.SO_RCVTIMEO); ("SO_SNDTIMEO", Unix.SO_SNDTIMEO) ];
   Unix.close s
