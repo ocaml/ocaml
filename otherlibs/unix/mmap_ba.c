@@ -45,7 +45,7 @@ static void caml_ba_mapped_finalize(value v)
    Only the finalization method differs from regular bigarrays. */
 
 static struct custom_operations caml_ba_mapped_ops = {
-  "_bigarray",
+  "_bigarr02",
   caml_ba_mapped_finalize,
   caml_ba_compare,
   caml_ba_hash,
