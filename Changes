@@ -256,6 +256,17 @@ Working version
   of a C int.
   (Sora Morimoto, review by Olivier Nicole)
 
+- #15426: `Runtime_events.read_poll` should let escaping exceptions
+  wedge/leak the cursor, and invalid event names should not use up
+  an event id.
+  (Edwin Török, review by)
+
+- #15442: `Runtime_events.read_poll` skips a user event which it cannot
+  register, because the process has reached the maximum number of user
+  events. It used to raise `Invalid_argument` at that event in every poll.
+  (Nick Barnes, review by)
+
+
 OCaml 5.6.0
 -----------
 
