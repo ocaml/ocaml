@@ -3,6 +3,9 @@ OCaml 4.14 maintenance version
 
 ### Bug fixes:
 
+- #14911, #14934, #15458: Fix linking in C++ mode on Cygwin.
+  (David Allsopp and Antonin Décimo, report by Kate Deplaix, review by
+   Antonin Décimo)
 
 OCaml 4.14.5 (6 November 2026)
 -------------------------------
