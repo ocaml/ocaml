@@ -42,7 +42,7 @@ static value alloc_group_entry(const struct group *entry)
 }
 
 /* Arbitrary limit to prevent allocating too much memory */
-#define CAML_GETGR_R_SIZE_MAX (1024 * 64)
+#define CAML_GETGR_R_SIZE_MAX (1024 * 1024)
 
 CAMLprim value caml_unix_getgrnam(value name)
 {
