@@ -155,6 +155,11 @@ Working version
 
 ### Bug fixes:
 
+- #15378, #15379, #15465: Unix.getpwnam, getpwuid, getgrnam and getgrgid
+  raise Not_found when glibc reports a missing entry with ENOENT.
+  Unix.getgrnam and getgrgid use a buffer limit of 1 MiB instead of 64 KiB.
+  (KC Sivaramakrishnan)
+
 - #15252, #15368, #15369, #15371, #15380: check arguments to Unix.kill, waitpid,
   alarm, mktime and Sys.signal before narrowing. Unix.alarm rejects negative
   delays. On Unix, getpwuid, getgrgid, setuid, setgid and initgroups
