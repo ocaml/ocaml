@@ -159,8 +159,13 @@ CAMLdeprecated_typedef(addr, char *);
 #endif
 
 #if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 202311L || \
-    defined(__cplusplus)
+    defined(__cplusplus) && !defined(__CYGWIN__)
 #define CAMLthread_local thread_local
+#elif defined(__cplusplus) && defined(__CYGWIN__)
+    /* #14220, #14911: flexlink does not support C++11's thread_local, but
+       newlib's <sys/cdefs.h> maps _Thread_local to thread_local for GCC 14+, so
+       just use __thread instead for Cygwin. */
+#define CAMLthread_local __thread
 #else
 #define CAMLthread_local _Thread_local
 #endif

@@ -1,6 +1,8 @@
 OCaml 5.3 maintenance version
 -----------------------------
 
+### Bug fixes:
+
 - #14007, #14015: Fix memory corruption when an exception is raised during
   demarshaling.
   (Benoît Vaugon, review by David Allsopp and Gabriel Scherer)
@@ -8,6 +10,10 @@ OCaml 5.3 maintenance version
 - #13790: Fix bytecode-only build of Cygwin when flexlink is being bootstrapped
   with the compiler.
   (David Allsopp, review by Antonin Décimo and Miod Vallat)
+
+- #14911, #14934, #15458: Fix linking in C++ mode on Cygwin.
+  (David Allsopp and Antonin Décimo, report by Kate Deplaix, review by
+   Antonin Décimo)
 
 OCaml 5.3.0 (8 January 2025)
 ----------------------------
