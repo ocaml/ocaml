@@ -4,6 +4,10 @@
   with frame pointer support.
   (Xavier Leroy, review by Vincent Laviron, report by Richard Jones)
 
+- #14911, #14934, #15458: Fix linking in C++ mode on Cygwin.
+  (David Allsopp and Antonin Décimo, report by Kate Deplaix, review by
+   Antonin Décimo)
+
 OCaml 5.4.1 (17 February 2026)
 ------------------------------
 
