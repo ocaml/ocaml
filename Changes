@@ -250,7 +250,8 @@ Working version
 - #15353, #15440: Sys.readdir now raises Sys_error instead of aborting with
   "no domain lock held" when it runs out of memory while copying the
   name of a directory entry.
-  (Koushik, report by KC Sivaramakrishnan)
+  (Koushik, report by KC Sivaramakrishnan, review by KC Sivaramakrishnan
+  and Anil Madhavapeddy)
 
 OCaml 5.6.0
 -----------
