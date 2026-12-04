@@ -945,6 +945,10 @@ OCaml 5.6.0
 
 ### Bug fixes:
 
+- #15358: Fix a file descriptor leak in `Unix.establish_server` when the
+  socket initialization fails.
+  (Prakhand Patel, report by KC Sivaramakrishnan, review by ???)
+
 - #15436, #15446: Fix `#remove_directory "+dir"`.
   (adithn875, report by nick-maggio, review by Octachron)
 
