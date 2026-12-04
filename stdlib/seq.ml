@@ -480,12 +480,13 @@ let rec loop hd tl =
   )
 
 
-let cycle xs () =
-  match xs () with
-  | Nil -> Nil
-  | Cons (x, xs) ->
-      let rec hd = lazy (Cons (x, loop hd xs)) in
-      Lazy.force hd
+let cycle xs =
+  let rec hd = lazy (
+    match xs () with
+    | Nil -> Nil
+    | Cons (x, xs) -> Cons (x, loop hd xs)
+  ) in
+  fun () -> Lazy.force hd
 
 
 let rec zip xs ys () =
