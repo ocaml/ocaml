@@ -1046,6 +1046,7 @@ let make_cmdline prog args =
     String.concat " " (List.map maybe_quote (Array.to_list args))
 
 let make_process_env env =
+  let env = Array.copy env in
   Array.iter
     (fun s -> if String.contains s '\000' then raise(Unix_error(EINVAL, "", s)))
     env;
