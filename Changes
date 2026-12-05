@@ -64,7 +64,7 @@ Working version
 
 - #15231: Read only the condition register field a comparison needs on
   POWER when its result is kept as a bool.
-  (Tim McGilchrist and Zane Hambly, review by         )
+  (Tim McGilchrist and Zane Hambly, review by Stefan Muenzel)
 
 - #15230: Move values directly between integer and float registers for
   int<->float conversions on POWER, instead of going through the stack.
