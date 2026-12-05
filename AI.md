@@ -12,47 +12,24 @@ a direct counterpart, with entirely human-produced content.
    It is strongly recommended that you review a proposed contribution in full
    even if you wrote all of it.
 
-3. If a significant portion of your code, PR description, review comments or
-   messages has been AI-generated, this must be disclosed, stating which tool
-   was used and for what.  Reviewing AI-produced code can require a different
-   approach from human-written code.  You should have an acknowledgement
-   anyway even if another *human* contributor did some of the work.
+3. We require every messages in pull requests, bug reports or issues to be human
+   authored and not LLM generated. Our experience is that inserting LLM prose in
+   a human conversation makes the review process miserable for the human reviewer.
 
-4. Please be mindful that reviewer time is a scarce resource. Contributions
+4. If a significant portion of your code has been AI-generated, this must be
+   disclosed, stating which tool was used and for what.  Reviewing AI-produced
+   code can require a different approach from human-written code.  You should
+   have an acknowledgement anyway even if another *human* contributor did some
+   of the work.
+
+5. Please be mindful that reviewer time is a scarce resource. Contributions
    (whether human- or AI-authored) should strive to conserve it.
 
-5. When you submit code, however it was written, you take responsibility for
+6. When you submit code, however it was written, you take responsibility for
    its provenance.  You will need to sign the OCaml contributor licence
    agreement (CLA) for any significant contribution.
 
-6. The following are never acceptable as contributions: low-effort productions
+7. The following are never acceptable as contributions: low-effort productions
    of code that contributors do not understand; plagiarised works; hallucinated
    security reports; or experiments involving humans without their advance
    consent.
-
-## Guidelines relevant to AI-assisted bug reports
-
-Our advice is to avoid adding LLM-generated contents or explanations to
-your initial bug report: a bug report should be to the point and
-contain only human-verified information. Adding LLM-generated contents
-runs counter to those objectives, even if the generated contents
-looks useful to you.
-
-Indeed, judging the quality of a LLM-generated content about an
-unknown code base requires a lot of effort. Simultaneously, estimating
-the faithfulness of LLM-generated contents without knowing your prior
-understanding of the code base, nor your prompt, nor the model context
-also requires a lot of effort. Such efforts are in most cases better
-spent investigating the bug itself.
-
-Moreover, mixing human and LLM-generated contents in the same report
-without a clear separation should be imperatively avoided. Indeed,
-the absence of a clear delineation between the two contents makes it
-very hard to ascertain the reliability of any part of the mixed
-contents.
-
-We also advise some caution when shrinking reproduction case with
-LLMs. If you have any doubts about the LLM-shrinked reproduction case,
-please report both the original reproduction case and the shrinked
-one. In extreme cases, we have witnessed LLMs convincing people to
-reduce their bug report to a hallucination.
