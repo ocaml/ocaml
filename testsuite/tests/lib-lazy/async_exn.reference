@@ -1,0 +1,4 @@
+Lazy.force, result: ok
+Lazy.force, exception: ok
+Lazy.Mutexed.force, result: ok
+Lazy.Mutexed.force, exception: ok
