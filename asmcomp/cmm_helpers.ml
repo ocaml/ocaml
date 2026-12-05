@@ -743,7 +743,9 @@ let array_indexing ?typ log2size ptr ofs dbg =
       Cop(add,
         [Cop(add, [ptr; untag_int c dbg], dbg); Cconst_int (n asr 1, dbg)],
         dbg')
-  | Cop(Caddi, [c; Cconst_int (n, _)], _) ->
+  | Cop(Caddi, [c; Cconst_int (n, _)], _)
+    when Misc.no_overflow_sub n 1 &&
+      Misc.no_overflow_lsl (n-1) (log2size - 1) ->
       Cop(add, [Cop(add, [ptr; lsl_const c (log2size - 1) dbg], dbg);
                     Cconst_int((n-1) lsl (log2size - 1), dbg)], dbg)
   | _ when log2size = 0 ->
