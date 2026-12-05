@@ -256,6 +256,11 @@ Working version
   of a C int.
   (Sora Morimoto, review by Olivier Nicole)
 
+- #15353, #15440: Sys.readdir now raises Sys_error instead of aborting with
+  "no domain lock held" when it runs out of memory while copying the
+  name of a directory entry.
+  (Koushik, report and review by KC Sivaramakrishnan)
+
 OCaml 5.6.0
 -----------
 
