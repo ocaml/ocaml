@@ -156,7 +156,7 @@ cursor_map_ring_file(struct caml_runtime_events_cursor *cursor,
 
   HANDLE ring_handle = CreateFileMapping(ring_file_handle, NULL,
                                          PAGE_READWRITE, 0, 0, NULL);
-  if (ring_handle == INVALID_HANDLE_VALUE) {
+  if (ring_handle == NULL) {
     ret = E_MAP_FAILURE;
     goto fail_create_mapping;
   }
