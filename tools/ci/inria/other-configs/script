@@ -16,7 +16,7 @@
 
 # Commands to run for the 'other-configs' job on Inria's CI
 
-mainjob=./tools/ci/inria/main
+mainjob=./tools/ci/inria/main/script
 
 build() {
   name="$1"
