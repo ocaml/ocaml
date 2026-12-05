@@ -2,30 +2,32 @@
 
 readonly_files = "myecho.ml"
 
-* setup-ocamlc.byte-build-env
+* hasunix
+** setup-ocamlc.byte-build-env
 program = "${test_build_directory}/quotecommand.byte"
-** ocamlc.byte
+*** ocamlc.byte
 program = "${test_build_directory}/myecho.exe"
 all_modules = "myecho.ml"
-*** ocamlc.byte
+**** ocamlc.byte
+include unix
 program = "${test_build_directory}/quotecommand.byte"
 all_modules= "quotecommand.ml"
-**** check-ocamlc.byte-output
-***** run
-****** check-program-output
+***** check-ocamlc.byte-output
+****** run
+******* check-program-output
 
-* setup-ocamlopt.byte-build-env
+** setup-ocamlopt.byte-build-env
 program = "${test_build_directory}/quotecommand.opt"
-** ocamlopt.byte
+*** ocamlopt.byte
 program = "${test_build_directory}/myecho.exe"
 all_modules = "myecho.ml"
-*** ocamlopt.byte
+**** ocamlopt.byte
 include unix
 program = "${test_build_directory}/quotecommand.opt"
 all_modules= "quotecommand.ml"
-**** check-ocamlopt.byte-output
-***** run
-****** check-program-output
+***** check-ocamlopt.byte-output
+****** run
+******* check-program-output
 
 *)
 
@@ -120,6 +122,15 @@ let _ =
    found and the right (literally named) file is written -- i.e. both that no
    command is injected and that the result is correct. *)
 
+let remove_with_retry name =
+  let rec loop n =
+    let () = try Sys.remove name with Sys_error _ when n > 0 -> () in
+    if Sys.file_exists name && n > 0 then
+      let () = Unix.sleep 1 in
+      loop (pred n)
+  in
+  loop 30
+
 let _ =
   printf "-------- Metacharacters in program name\n";
   List.iter (fun name ->
@@ -127,7 +138,7 @@ let _ =
     copy_file "myecho.exe" name;
     printf "-- %s\n" name;
     run ~prog ["per aspera"; "ad astra"];
-    Sys.remove name)
+    remove_with_retry name)
     ["my&echo.exe"; "my(echo).exe"; "my(echo.exe"; "my)echo.exe"; "my^echo.exe"; "my!echo.exe"]
 
 let _ =
