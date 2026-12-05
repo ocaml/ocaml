@@ -680,6 +680,9 @@ OCaml 5.6.0
 
 ### Bug fixes:
 
+- #15247, #15460: fix unmarshalling of bigarrays returned by Unix.map_file.
+  (KC Sivaramakrishnan, review by Nicolás Ojeda Bär)
+
 - #15290, #15394: Fix out-of-bounds reads in `Str.replace_matched`: raise
   `Invalid_argument` when a group referenced by the replacement extends past
   the end of the supplied string.
