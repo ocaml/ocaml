@@ -339,7 +339,7 @@ static void runtime_events_create_from_stw_single(void) {
       NULL
     );
 
-    if (ring_handle == INVALID_HANDLE_VALUE) {
+    if (ring_handle == NULL) {
       caml_fatal_error("Could not create file mapping");
     }
 
