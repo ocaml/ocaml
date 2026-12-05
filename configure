@@ -25283,9 +25283,9 @@ then :
   as_fn_error $? "ocamltest requires a diff tool" "$LINENO" 5
 fi
   case $DIFF in #(
-  diff) :
+  diff|*/diff) :
     flags_to_test='--strip-trailing-cr -u' ;; #(
-  patdiff) :
+  patdiff|*/patdiff) :
     flags_to_test='-keep-whitespace' ;; #(
   *) :
      ;;

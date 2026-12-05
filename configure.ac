@@ -2975,8 +2975,8 @@ AS_IF([$build_ocamltest],
   AS_IF([test x"$DIFF" = "xfalse"],
     [AC_MSG_ERROR([ocamltest requires a diff tool])])
   AS_CASE([$DIFF],
-    [diff], [flags_to_test='--strip-trailing-cr -u'],
-    [patdiff], [flags_to_test='-keep-whitespace'])
+    [diff|*/diff], [flags_to_test='--strip-trailing-cr -u'],
+    [patdiff|*/patdiff], [flags_to_test='-keep-whitespace'])
   AC_CACHE_CHECK([for extra $DIFF flags],
     [ocaml_cv_prog_diff_flags],
     [flags=""
