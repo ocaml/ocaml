@@ -1,0 +1,40 @@
+/**************************************************************************/
+/*                                                                        */
+/*                                 OCaml                                  */
+/*                                                                        */
+/*                           Sebastien Hinderer                           */
+/*                                                                        */
+/*   Copyright 2026 Institut National de Recherche en Informatique et     */
+/*     en Automatique.                                                    */
+/*                                                                        */
+/*   All rights reserved.  This file is distributed under the terms of    */
+/*   the GNU Lesser General Public License version 2.1, with the          */
+/*   special exception on linking described in the file LICENSE.          */
+/*                                                                        */
+/**************************************************************************/
+
+/* Pipeline for the slow-machines job on Inria's CI */
+
+/* This file uses the scripted Pipeline syntax,
+   see tools/ci/inria/README.md */
+
+/* Build and test OCaml on slow machines, such as QEMU virtual machines */
+
+def common
+def branch
+
+/* Load the shared code from the source tree of the branch being built */
+node('ocaml-linux-64') {
+  branch = checkout(scm).GIT_BRANCH
+  common = load('tools/ci/inria/common.groovy')
+}
+
+currentBuild.displayName = "${branch}-#${env.BUILD_NUMBER}"
+
+common.buildConfigurations(
+  job: 'slow-machines',
+  branch: branch,
+  label: 'slow',
+  flambda: null,
+  command: './tools/ci/inria/slow-machines/script',
+  timeout: 40)

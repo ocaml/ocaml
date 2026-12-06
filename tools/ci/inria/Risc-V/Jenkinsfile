@@ -15,6 +15,9 @@
 
 /* Pipeline for the Risc-V job on Inria's CI */
 
+/* This file uses the declarative Pipeline syntax,
+   see tools/ci/inria/README.md */
+
 pipeline {
   agent { label 'olive' }
   options {
