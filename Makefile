@@ -2665,14 +2665,24 @@ beforedepend:: $(ARCH_SPECIFIC)
 
 # This rule provides a quick way to check that machine-dependent
 # files compiles fine for a foreign architecture (passed as ARCH=xxx).
+# The files are compiled with the bootstrap compiler and, if it has
+# already been built, with the native-code compiler of the source tree,
+# whose warnings may differ. Since the .cmx files depend on ocamlopt,
+# make is told not to remake ocamlopt, which would otherwise be relinked
+# with the backend being checked.
 
 .PHONY: check_arch
 check_arch:
 	@echo "========= CHECKING asmcomp/$(ARCH) =============="
-	@rm -f $(ARCH_SPECIFIC) asmcomp/emit.ml asmcomp/*.cm*
+	@rm -f $(ARCH_SPECIFIC) asmcomp/emit.ml asmcomp/*.cm* asmcomp/*.$(O)
 	@$(MAKE) compilerlibs/ocamloptcomp.cma \
 	            >/dev/null
-	@rm -f $(ARCH_SPECIFIC) asmcomp/emit.ml asmcomp/*.cm*
+	@if test -x ocamlopt$(EXE); then \
+	   $(MAKE) -o ocamlopt$(EXE) \
+	     CAMLOPT='$(BEST_OCAMLOPT) $(STDLIBFLAGS) -I otherlibs/dynlink' \
+	     compilerlibs/ocamloptcomp.cmxa >/dev/null; \
+	 fi
+	@rm -f $(ARCH_SPECIFIC) asmcomp/emit.ml asmcomp/*.cm* asmcomp/*.$(O)
 
 .PHONY: check_all_arches
 check_all_arches:
