@@ -36,7 +36,7 @@
 #include "caml/memprof.h"
 #include "caml/eventlog.h"
 
-#ifdef _MSC_VER
+#if defined(_MSC_VER) && _MSC_VER < 1800
 Caml_inline double fmin(double a, double b) {
   return (a < b) ? a : b;
 }
