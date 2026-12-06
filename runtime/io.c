@@ -928,6 +928,7 @@ CAMLprim value caml_ml_output_bigarray(value vchannel, value vbuf,
 
   caml_channel_lock(channel);
   caml_really_putblock(channel, (char *)Caml_ba_data_val(vbuf) + pos, len);
+  caml_flush_if_unbuffered(channel);
   caml_channel_unlock(channel);
 
   CAMLreturn (Val_unit);
