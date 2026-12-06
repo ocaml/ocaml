@@ -1268,6 +1268,12 @@ OCaml 5.6.0
   socket.
   (Nicolás Ojeda Bär, report by Thomas Gazagnaire, review by Antonin Décimo)
 
+- #15468, #15469: Fix `Out_channel.output_bigarray` ignoring unbuffered mode:
+  data written to a channel with `Out_channel.set_buffered oc false`
+  was kept in the channel buffer instead of being sent to the output
+  device immediately.
+  (Namraa Patel, review by Nicolás Ojeda Bär)
+
 OCaml 5.5.1
 -----------
 
