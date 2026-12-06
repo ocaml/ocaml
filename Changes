@@ -274,6 +274,10 @@ Working version
   name of a directory entry.
   (Koushik, report and review by KC Sivaramakrishnan)
 
+- #15255, #15324, #15467: Threads in the child of Unix.fork were never
+  preempted, and the child could hang at exit with OCAMLRUNPARAM=c.
+  (Koushik, report and review by KC Sivaramakrishnan)
+
 OCaml 5.6.0
 -----------
 

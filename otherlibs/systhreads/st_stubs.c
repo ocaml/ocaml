@@ -498,6 +498,10 @@ static void caml_thread_reinitialize(void)
   if (st_masterlock_init(m) != 0)
     caml_fatal_error("Unix.fork: failed to reinitialize master lock");
 
+  /* Tick thread is not currently running in child process, will be
+     re-created at next Thread.create */
+  Tick_thread_running = 0;
+
   /* Reinitialize IO mutexes, in case the fork happened while another thread
      had locked the channel. If so, we're likely in an inconsistent state,
      but we may be able to proceed anyway. */
