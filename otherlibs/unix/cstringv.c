@@ -27,12 +27,16 @@ char_os ** caml_unix_cstringvect(value arg, const char * cmdname)
   mlsize_t size;
 
   size = Wosize_val(arg);
-  for (mlsize_t i = 0; i < size; i++)
-    if (! caml_string_is_c_safe(Field(arg, i)))
-      caml_unix_error(EINVAL, cmdname, Field(arg, i));
   res = (char_os **) caml_stat_alloc((size + 1) * sizeof(char_os *));
-  for (mlsize_t i = 0; i < size; i++)
-    res[i] = caml_stat_strdup_to_os(String_val(Field(arg, i)));
+  for (mlsize_t i = 0; i < size; i++) {
+    value s = Field(arg, i);
+    if (! caml_string_is_c_safe(s)) {
+      res[i] = NULL;
+      caml_unix_cstringvect_free(res);
+      caml_unix_error(EINVAL, cmdname, s);
+    }
+    res[i] = caml_stat_strdup_to_os(String_val(s));
+  }
   res[size] = NULL;
   return res;
 }

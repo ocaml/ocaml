@@ -62,6 +62,10 @@ Working version
   (Pierre Chambart, report by Alperen Keleş,
    review by Vincent Laviron)
 
+- #15231: Read only the condition register field a comparison needs on
+  POWER when its result is kept as a bool.
+  (Tim McGilchrist and Zane Hambly, review by Stefan Muenzel)
+
 - #15230: Move values directly between integer and float registers for
   int<->float conversions on POWER, instead of going through the stack.
   (Tim McGilchrist and Zane Hambly, review by Miod Vallat)
@@ -77,6 +81,10 @@ Working version
   `\ `, Unicode escapes `\u{XXXX}` (in strings only), and tabs in the
   indentation following an escaped newline.
   (Nicolás Ojeda Bär, report by Chet Murthy, review by Florian Angeletti)
+
+- #15449: Avoid an allocation when we try to concat an empty string with
+  another string.
+  (Romain Calascibetta, review by Nicolás Ojeda Bär)
 
 ### Other libraries:
 
@@ -99,6 +107,10 @@ Working version
   (Florian Angeletti, review by Olivier Nicole)
 
 ### Manual and documentation:
+
+- #15372, #15400: document that the seeded hash and equality functions of a
+  hashed type should avoid accessing the table.
+  (KC Sivaramakrishnan, review by Florian Angeletti)
 
 - #15216: document the security issue reporting process with a SECURITY.md file
   (Edwin Török, suggested by Xavier Leroy, review by Xavier Leroy)
@@ -140,7 +152,21 @@ Working version
   GNU Make 3.81, the default make shipped on macOS.
   (Tim McGilchrist, review by Miod Vallat and David Allsopp)
 
+- #15431: Compile the native C stubs of the str, unix and runtime_events
+  libraries with the preprocessor definitions for native code, and with
+  the C compiler flags given only once.
+  (Sébastien Hinderer)
+
 ### Bug fixes:
+
+- #15378, #15379, #15465: Unix.getpwnam, getpwuid, getgrnam and getgrgid
+  raise Not_found when glibc reports a missing entry with ENOENT.
+  Unix.getgrnam and getgrgid use a buffer limit of 1 MiB instead of 64 KiB.
+  (KC Sivaramakrishnan, review by Antonin Décimo)
+
+- #15373, #15461: Unix.execv and the other functions that pass a string
+  array to a child process check and copy the same read of each element.
+  (KC Sivaramakrishnan, review by Antonin Décimo)
 
 - #15252, #15368, #15369, #15371, #15380: check arguments to Unix.kill, waitpid,
   alarm, mktime and Sys.signal before narrowing. Unix.alarm rejects negative
@@ -242,6 +268,11 @@ Working version
 - #15341: Fix Float.ldexp and Stdlib.ldexp for exponents outside the range
   of a C int.
   (Sora Morimoto, review by Olivier Nicole)
+
+- #15353, #15440: Sys.readdir now raises Sys_error instead of aborting with
+  "no domain lock held" when it runs out of memory while copying the
+  name of a directory entry.
+  (Koushik, report and review by KC Sivaramakrishnan)
 
 OCaml 5.6.0
 -----------
@@ -936,6 +967,16 @@ OCaml 5.6.0
 
 ### Bug fixes:
 
+- #15247, #15460: fix unmarshalling of bigarrays returned by Unix.map_file.
+  (KC Sivaramakrishnan, review by Nicolás Ojeda Bär)
+
+- #15350: Release mutex in `Callback.register` before it raises
+  `Out_of_memory`.
+  (Prakhand Patel, report and review by KC Sivaramakrishnan)
+
+- #15436, #15446: Fix `#remove_directory "+dir"`.
+  (adithn875, report by nick-maggio, review by Octachron)
+
 - #15290, #15394: Fix out-of-bounds reads in `Str.replace_matched`: raise
   `Invalid_argument` when a group referenced by the replacement extends past
   the end of the supplied string.
@@ -1161,6 +1202,10 @@ OCaml 5.6.0
   (Nicolás Ojeda Bär, report by KC Sivaramakrishnan, review by KC
   Sivaramakrishnan and Antonin Décimo)
 
+- #15266, #15410: Fix segfault in bytecode when fiber stack grows during
+  Effect.perform
+  (David Allsopp, report by Alperen Keleş, review by Nicolás Ojeda Bär)
+
 - #15295: Fix incorrect CFLAGS used to build the relocatable compiler when
   installing to a directory which includes symlinks, e.g. FreeBSD home
   directories.
@@ -1198,6 +1243,16 @@ OCaml 5.6.0
 - #15381, #15388: fix `Unix.utimes` failing with EINVAL on Linux for negative
   times with a fractional part.
   (Prakhand Patel, report by KC Sivaramakrishnan, review by Stefan Muenzel)
+
+- #15412: on Windows, `Unix.setsockopt_float` and `Unix.getsockopt_float`
+  incorrectly handled `SO_RCVTIMEO` and `SO_SNDTIMEO`. The fractional part of
+  the argument would be discarded and the integer part would be interpreted as
+  milliseconds rather than seconds.
+  (Nicolás Ojeda Bär, report by Thomas Gazagnaire, review by Antonin Décimo)
+
+- #15413: on Windows, Unix.stat and Unix.lstat no longer fail on Unix-domain
+  socket.
+  (Nicolás Ojeda Bär, report by Thomas Gazagnaire, review by Antonin Décimo)
 
 OCaml 5.5.1
 -----------

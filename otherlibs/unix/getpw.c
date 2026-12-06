@@ -77,9 +77,11 @@ CAMLprim value caml_unix_getpwnam(value name)
   }
   if (entry == NULL) {
     caml_stat_free(buffer);
-    if (e != 0)
-      caml_unix_error(e, "getpwnam", Nothing);
-    caml_raise_not_found();
+    /* glibc can return ENOENT when a passwd lookup reaches an
+       unavailable NSS service, such as sss without sssd running. */
+    if (e == 0 || e == ENOENT)
+      caml_raise_not_found();
+    caml_unix_error(e, "getpwnam", Nothing);
   }
   res = alloc_passwd_entry(entry);
   caml_stat_free(buffer);
@@ -124,9 +126,11 @@ CAMLprim value caml_unix_getpwuid(value uid)
   }
   if (entry == NULL) {
     caml_stat_free(buffer);
-    if (e != 0)
-      caml_unix_error(e, "getpwuid", Nothing);
-    caml_raise_not_found();
+    /* glibc can return ENOENT when a passwd lookup reaches an
+       unavailable NSS service, such as sss without sssd running. */
+    if (e == 0 || e == ENOENT)
+      caml_raise_not_found();
+    caml_unix_error(e, "getpwuid", Nothing);
   }
   res = alloc_passwd_entry(entry);
   caml_stat_free(buffer);
