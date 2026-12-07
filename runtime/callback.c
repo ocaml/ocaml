@@ -83,7 +83,7 @@ Caml_inline void restore_stack_parent(caml_domain_state* domain_state,
 #include "caml/fix_code.h"
 #include "caml/fiber.h"
 
-static opcode_t callback_code[] = { STOP };
+static CAMLalign(sizeof(value)) opcode_t callback_code[] = { STOP };
 
 void caml_init_callbacks(void)
 {
