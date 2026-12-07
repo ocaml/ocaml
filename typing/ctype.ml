@@ -4679,7 +4679,8 @@ let subject_level = generic_level - 1
    Update the level of [ty]. First check that the levels of generic
    variables from the subject are not lowered.
 *)
-let moregen_occur env ty0 level ty =
+let moregen_occur env ty0 ty =
+  let level = get_level ty0 in
   with_type_mark begin fun mark ->
     let rec occur ty =
       let lv = get_level ty in
@@ -4705,7 +4706,7 @@ let rec moregen type_pairs env t1 t2 =
   try
     match (get_desc t1, get_desc t2) with
       (Tvar _, _) when may_instantiate t1 ->
-        moregen_occur env t1 (get_level t1) t2;
+        moregen_occur env t1 t2;
         update_scope_for Moregen (get_scope t1) t2;
         occur_for Moregen (Expression {env; in_subst = false}) t1 t2;
         link_type t1 t2
@@ -4721,7 +4722,7 @@ let rec moregen type_pairs env t1 t2 =
           TypePairs.add type_pairs (t1', t2');
           match (get_desc t1', get_desc t2') with
             (Tvar _, _) when may_instantiate t1' ->
-              moregen_occur env t1' (get_level t1') t2;
+              moregen_occur env t1' t2;
               update_scope_for Moregen (get_scope t1') t2;
               link_type t1' t2
           | Tvar _ as d1, d2 | d1, (Tvar _ as d2) ->
@@ -4879,7 +4880,7 @@ and moregen_row type_pairs env row1 row2 =
                     (create_row ~fields:r2 ~more:rm2 ~name:None
                        ~fixed:row2_fixed ~closed:row2_closed))
       in
-      moregen_occur env rm1 (get_level rm1) ext;
+      moregen_occur env rm1 ext;
       update_scope_for Moregen (get_scope rm1) ext;
       (* This [link_type] has to be undone if the rest of the function fails *)
       link_type rm1 ext
