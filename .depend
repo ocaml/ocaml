@@ -3465,14 +3465,20 @@ asmcomp/emitenv.cmi : \
 asmcomp/interf.cmo : \
     asmcomp/reg.cmi \
     asmcomp/proc.cmi \
+    utils/numbers.cmi \
+    utils/misc.cmi \
     asmcomp/mach.cmi \
     asmcomp/cmm.cmi \
+    utils/bitvector.cmi \
     asmcomp/interf.cmi
 asmcomp/interf.cmx : \
     asmcomp/reg.cmx \
     asmcomp/proc.cmx \
+    utils/numbers.cmx \
+    utils/misc.cmx \
     asmcomp/mach.cmx \
     asmcomp/cmm.cmx \
+    utils/bitvector.cmx \
     asmcomp/interf.cmi
 asmcomp/interf.cmi : \
     asmcomp/mach.cmi
