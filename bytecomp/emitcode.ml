@@ -186,9 +186,12 @@ let events = ref ([] : debug_event list)
 let debug_dirs = ref String.Set.empty
 let cwd = ref (lazy (fatal_error "Emitcode.record_event: init not called"))
 
-let record_event ev =
+(* The file name of the last event recorded, compared physically: its
+   directories are already in [debug_dirs]. *)
+let last_event_file = ref ""
+
+let record_event_file path =
   let cwd = Lazy.force !cwd in
-  let path = ev.ev_loc.Location.loc_start.Lexing.pos_fname in
   let relative = Filename.is_relative path in
   let abspath =
     Location.absolute_path (if relative then Filename.concat cwd path else path)
@@ -197,6 +200,13 @@ let record_event ev =
   if relative then begin
     let cwd = Location.rewrite_absolute_path cwd in
     debug_dirs := String.Set.add cwd !debug_dirs;
+  end
+
+let record_event ev =
+  let path = ev.ev_loc.Location.loc_start.Lexing.pos_fname in
+  if not (Repr.phys_equal path !last_event_file) then begin
+    record_event_file path;
+    last_event_file := path
   end;
   ev.ev_pos <- !out_position;
   events := ev :: !events
@@ -216,6 +226,7 @@ let clear() =
   label_table := [||];
   reloc_info := [];
   debug_dirs := String.Set.empty;
+  last_event_file := "";
   cwd := lazy (fatal_error "Emitcode.record_event: init not called");
   events := [];
   hints := [];
