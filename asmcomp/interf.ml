@@ -25,6 +25,25 @@ module IntPairSet =
         | c -> c
   end)
 
+(* The edges of the interference graph: a set of unordered pairs of
+   register stamps. *)
+module Edge_set = struct
+  type t = IntPairSet.t ref
+
+  let create () : t = ref IntPairSet.empty
+
+  let mem (edges : t) i j =
+    let p = if i < j then (i, j) else (j, i) in
+    IntPairSet.mem p !edges
+
+  (* Add the edge between [i] and [j], which must be different.
+     Return [false] if it was already present. *)
+  let add (edges : t) i j =
+    let p = if i < j then (i, j) else (j, i) in
+    not (IntPairSet.mem p !edges) &&
+    (edges := IntPairSet.add p !edges; true)
+end
+
 open Reg
 open Mach
 
@@ -34,16 +53,14 @@ let build_graph fundecl =
      - by adjacency lists for each register
      - by a sparse bit matrix (a set of pairs of register stamps) *)
 
-  let mat = ref IntPairSet.empty in
+  let edges = Edge_set.create () in
 
   (* Record an interference between two registers *)
   let add_interf ri rj =
     if Proc.register_class ri = Proc.register_class rj then begin
       let i = ri.stamp and j = rj.stamp in
       if i <> j then begin
-        let p = if i < j then (i, j) else (j, i) in
-        if not(IntPairSet.mem p !mat) then begin
-          mat := IntPairSet.add p !mat;
+        if Edge_set.add edges i j then begin
           if ri.loc = Unknown then begin
             ri.interf <- rj :: ri.interf;
             if not rj.spill then ri.degree <- ri.degree + 1
@@ -147,8 +164,7 @@ let build_graph fundecl =
     if i <> j
     && r1.loc = Unknown
     && Proc.register_class r1 = Proc.register_class r2
-    && (let p = if i < j then (i, j) else (j, i) in
-        not (IntPairSet.mem p !mat))
+    && not (Edge_set.mem edges i j)
     then r1.prefer <- (r2, weight) :: r1.prefer
   in
 
