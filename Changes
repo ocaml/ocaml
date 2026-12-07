@@ -78,6 +78,11 @@ Working version
   of one that also sets a carry nothing reads.
   (Tim McGilchrist and Zane Hambly, review by Stefan Muenzel)
 
+- #15471: On amd64, use `lea` instead of `imul` for multiplications by 3, 5
+  and 9, also folding in an added constant such as the retagging of an `int`
+  result.
+  (Pascal Cuoq, review by ...)
+
 ### Standard library:
 
 - #15168: `Scanf.unescaped`, `%S` and `%C` now accept all the escape sequences
