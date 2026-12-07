@@ -1061,7 +1061,7 @@ takes no value argument, it should start with "CAMLparam0 ()".
 \begin{verbatim}
 static value foo (int n)
 {
-  CAMLparam0 ();;
+  CAMLparam0 ();
   CAMLlocal (result);
   ...
   CAMLreturn (result);
