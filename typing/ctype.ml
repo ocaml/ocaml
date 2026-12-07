@@ -3333,7 +3333,7 @@ let unify_kind ?obj1 k1 ?obj2 k2 =
   | (Fpublic, Fpublic)               -> ()
   | _                                -> assert false
 
-let highlight_for k ~got ~expected =
+let raise_highlighted_for k ~got ~expected =
   let h (d,t) = match d with
     | Tconstr (p,_,_) -> [Errortrace.Type_constructor p]
     | _ -> [Errortrace.Type (Paired,t)]
@@ -3628,7 +3628,7 @@ and unify3 uenv t1' t2' =
           begin match mcomp (get_env uenv) t1' t2' with
           | () -> record_equation uenv t1' t2'
           | exception Incompatible ->
-             highlight_for Unify ~got:(d1,t1') ~expected:(d2,t2')
+             raise_highlighted_for Unify ~got:(d1,t1') ~expected:(d2,t2')
           end
       | (Tobject (fi1, nm1), Tobject (fi2, _)) ->
           unify_fields uenv ~obj1:t1' ~obj2:t2' fi1 fi2;
@@ -3682,7 +3682,7 @@ and unify3 uenv t1' t2' =
       | (Tconstr _,  Tnil ) ->
           raise_for Unify (Obj (Abstract_row First))
       | Tconstr _, _ | _, Tconstr _ ->
-         highlight_for Unify ~got:(d1,t1') ~expected:(d2,t2')
+         raise_highlighted_for Unify ~got:(d1,t1') ~expected:(d2,t2')
       | (_, _) -> raise_unexplained_for Unify
       end
     with Unify_trace trace ->
@@ -4690,7 +4690,8 @@ let moregen_occur env ty0 level ty =
     try
       occur ty
     with Occur ->
-      highlight_for Moregen ~got:(get_desc ty0,ty0) ~expected:(get_desc ty, ty)
+      let got = get_desc ty0, ty0 and expected = get_desc ty, ty in
+      raise_highlighted_for Moregen ~got ~expected
   end;
   (* also check for free univars *)
   occur_univar_or_unscoped_for Moregen env ty;
@@ -4724,7 +4725,7 @@ let rec moregen type_pairs env t1 t2 =
               update_scope_for Moregen (get_scope t1') t2;
               link_type t1' t2
           | Tvar _ as d1, d2 | d1, (Tvar _ as d2) ->
-             highlight_for Moregen ~got:(d1,t1) ~expected:(d2,t2)
+             raise_highlighted_for Moregen ~got:(d1,t1) ~expected:(d2,t2)
           | (Tarrow (l1, t1, u1, _), Tarrow (l2, t2, u2, _)) ->
               eq_labels Moregen ~in_pattern_mode:false l1 l2;
               moregen type_pairs env t1 t2;
@@ -4766,7 +4767,7 @@ let rec moregen type_pairs env t1 t2 =
           | (Tnil,  Tconstr _ ) -> raise_for Moregen (Obj (Abstract_row Second))
           | (Tconstr _,  Tnil ) -> raise_for Moregen (Obj (Abstract_row First))
           | Tconstr _ as d1, d2 | d1, (Tconstr _ as d2) ->
-             highlight_for Moregen ~got:(d1,t1) ~expected:(d2,t2)
+             raise_highlighted_for Moregen ~got:(d1,t1) ~expected:(d2,t2)
           | (Tvariant row1, Tvariant row2) ->
               moregen_row type_pairs env row1 row2
           | (Tobject (fi1, _nm1), Tobject (fi2, _nm2)) ->
@@ -5139,7 +5140,7 @@ let rec eqtype rename type_pairs subst env t1 t2 =
             (Tvar _, Tvar _) when rename ->
               eqtype_subst type_pairs subst t1' t2'
           | Tvar _ as d1, d2 | d1, (Tvar _ as d2) ->
-             highlight_for Equality ~got:(d1,t1) ~expected:(d2,t2)
+             raise_highlighted_for Equality ~got:(d1,t1) ~expected:(d2,t2)
           | (Tarrow (l1, t1, u1, _), Tarrow (l2, t2, u2, _)) ->
               eq_labels Equality ~in_pattern_mode:false l1 l2;
               eqtype rename type_pairs subst env t1 t2;
@@ -5183,7 +5184,7 @@ let rec eqtype rename type_pairs subst env t1 t2 =
           | (Tconstr _,  Tnil ) ->
               raise_for Equality (Obj (Abstract_row First))
           | Tconstr _ as d1, d2 | d1, (Tconstr _ as d2) ->
-             highlight_for Equality ~got:(d1,t1) ~expected:(d2,t2)
+             raise_highlighted_for Equality ~got:(d1,t1) ~expected:(d2,t2)
           | (Tvariant row1, Tvariant row2) ->
               eqtype_row rename type_pairs subst env row1 row2
           | (Tobject (fi1, _nm1), Tobject (fi2, _nm2)) ->
