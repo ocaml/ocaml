@@ -3626,9 +3626,9 @@ and unify3 uenv t1' t2' =
           reify ~eqn:(t1',t2') uenv t1';
           reify ~eqn:(t1',t2') uenv t2';
           begin match mcomp (get_env uenv) t1' t2' with
-          | () -> record_equation uenv t1' t2'
           | exception Incompatible ->
              raise_highlighted_for Unify ~got:(d1,t1') ~expected:(d2,t2')
+          | () -> record_equation uenv t1' t2'
           end
       | (Tobject (fi1, nm1), Tobject (fi2, _)) ->
           unify_fields uenv ~obj1:t1' ~obj2:t2' fi1 fi2;
