@@ -612,8 +612,8 @@ let explain_names env ppf =
        let paths = List.map tree_of_path paths in
        match explanation with
        | Internal_names.Equation { lhs; rhs; } ->
-           let rhseq = tree_of_typexp [] Type_scheme rhs in
-           let lhseq = tree_of_typexp [] Type_scheme lhs in
+           let rhseq = tree_of_typexp Type_scheme rhs in
+           let lhseq = tree_of_typexp Type_scheme lhs in
            fprintf ppf
              "@ @[<2>@{<hint>Hint@}:@ %a@ %a@ \
               introduced in the equation@ %a = %a@]"

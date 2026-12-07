@@ -30,7 +30,7 @@ module Doc = struct
 
 
   let typexp mode ppf ty =
-    !Oprint.out_type ppf (tree_of_typexp [] mode ty)
+    !Oprint.out_type ppf (tree_of_typexp mode ty)
 
   let type_expansion k ppf e =
     pp_type_expansion ppf (trees_of_type_expansion k (e,[]))

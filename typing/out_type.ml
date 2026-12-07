@@ -1138,7 +1138,7 @@ let highlight h o = match h with
   | None -> o
   | Some k -> Otyp_highlight (k,o)
 
-let rec tree_of_typexp htarget mode ty =
+let rec tree_of_typexp ?(htarget=[]) mode ty =
   let px = proxy ty in
   let highlight = highlight (List.find_map (match_target px) htarget) in
   if Aliases.is_printed_proxy px && not (Aliases.is_delayed px) then
@@ -1173,8 +1173,8 @@ let rec tree_of_typexp htarget mode ty =
               | _ -> Otyp_stuff "<hidden>"
               end
             | _ -> Otyp_stuff "<hidden>"
-          else tree_of_typexp htarget mode ty1 in
-        Otyp_arrow (plain lab, t1, tree_of_typexp htarget mode ty2)
+          else tree_of_typexp ~htarget mode ty1 in
+        Otyp_arrow (plain lab, t1, tree_of_typexp ~htarget mode ty2)
     | Tfunctor (l, id, pack, ty) ->
         let lab =
           if !print_labels || is_optional l then l else Nolabel
@@ -1185,7 +1185,7 @@ let rec tree_of_typexp htarget mode ty =
           Env.add_module ~noalias:true (Ident.of_unscoped id) Mp_present mty env
         in
         let ty =
-          wrap_env ~keep_short_paths:true fenv (tree_of_typexp htarget mode) ty
+          wrap_env ~keep_short_paths:true fenv (tree_of_typexp ~htarget mode) ty
         in
         let id = Oide_ident { printed_name = Ident.Unscoped.name id } in
         Otyp_functor (plain lab, id, tree_of_package htarget mode pack, ty)
@@ -1195,7 +1195,7 @@ let rec tree_of_typexp htarget mode ty =
         let p', s = best_type_path p in
         let tyl' = apply_subst s tyl in
         if is_nth s && not (tyl'=[])
-        then tree_of_typexp htarget mode (List.hd tyl')
+        then tree_of_typexp ~htarget mode (List.hd tyl')
         else begin
           Internal_names.add p';
           let args = tree_of_typlist htarget mode tyl' in
@@ -1263,7 +1263,7 @@ let rec tree_of_typexp htarget mode ty =
 
 and tree_of_poly_typexp htarget mode ty tyl =
   match tyl with
-  | [] -> tree_of_typexp htarget mode ty
+  | [] -> tree_of_typexp ~htarget mode ty
   | _ ->
       let tyl = List.map Transient_expr.repr tyl in
       let old_delayed = !Aliases.delayed in
@@ -1271,7 +1271,7 @@ and tree_of_poly_typexp htarget mode ty tyl =
          printed once when used as proxy *)
       List.iter Aliases.add_delayed tyl;
       let tl = List.map Variable_names.(name_of_type new_name) tyl in
-      let tr = Otyp_poly (tl, tree_of_typexp htarget mode ty) in
+      let tr = Otyp_poly (tl, tree_of_typexp ~htarget mode ty) in
       (* Forget names when we leave scope *)
       Variable_names.remove_names tyl;
       Aliases.delayed := old_delayed;
@@ -1284,7 +1284,7 @@ and tree_of_row_field htarget mode (l, f) =
   | Rpresent(Some ty) ->
       plain { name = plain l;
         constant=plain false;
-        argument_conjunction=[tree_of_typexp htarget mode ty]
+        argument_conjunction=[tree_of_typexp ~htarget mode ty]
       }
   | Reither(c, tyl, _) ->
      plain {
@@ -1297,10 +1297,10 @@ and tree_of_row_field htarget mode (l, f) =
       plain { name = plain l; constant=plain false; argument_conjunction=[] }
 
 and tree_of_typlist htarget mode tyl =
-  List.map (tree_of_typexp htarget mode) tyl
+  List.map (tree_of_typexp ~htarget mode) tyl
 
 and tree_of_labeled_typlist htarget mode tyl =
-  List.map (fun (label, ty) -> plain label, tree_of_typexp htarget mode ty) tyl
+  List.map (fun (label, ty) -> plain label, tree_of_typexp ~htarget mode ty) tyl
 
 and tree_of_typobject htarget mode fi nm =
   begin match nm with
@@ -1339,25 +1339,25 @@ and tree_of_typfields htarget mode rest = function
         | Tvar _ | Tunivar _ ->
             Orow_open_anonymous
         | Tconstr _ ->
-            Orow_open (tree_of_typexp htarget mode rest)
+            Orow_open (tree_of_typexp ~htarget mode rest)
         | Tnil -> Orow_closed
         | _ -> fatal_error "typfields (1)"
       in
       ([], plain row)
   | (s, t) :: l ->
-      let field = (plain s, tree_of_typexp htarget mode t) in
+      let field = (plain s, tree_of_typexp ~htarget mode t) in
       let (fields, rest) = tree_of_typfields htarget mode rest l in
       (field :: fields, rest)
 
 and tree_of_package htarget mode {pack_path; pack_constraints} =
   let constraints (li,ty) =
-    plain li, tree_of_typexp htarget mode ty
+    plain li, tree_of_typexp ~htarget mode ty
   in
   { opack_path = tree_of_path (Some Module_type) pack_path;
     opack_constraints = List.map constraints pack_constraints }
 
 let typexp ?(htarget=[]) mode ppf ty =
-  !Oprint.out_type ppf (tree_of_typexp htarget mode ty)
+  !Oprint.out_type ppf (tree_of_typexp ~htarget mode ty)
 
 let prepared_type_expr ?htarget ppf ty = typexp ?htarget Type ppf ty
 
@@ -1378,8 +1378,8 @@ let tree_of_constraints params =
     (fun ty list ->
        let ty' = unalias ty in
        if proxy ty != proxy ty' then
-         let tr = tree_of_typexp [] Type_scheme ty in
-         (tr, tree_of_typexp [] Type_scheme ty') :: list
+         let tr = tree_of_typexp Type_scheme ty in
+         (tr, tree_of_typexp Type_scheme ty') :: list
        else list)
     params []
 
@@ -1424,7 +1424,7 @@ let tree_of_label l =
     olab_name = Ident.name l.ld_id;
     olab_mut = l.ld_mutable;
     olab_atomic = l.ld_atomic;
-    olab_type = tree_of_typexp [] Type l.ld_type;
+    olab_type = tree_of_typexp Type l.ld_type;
   }
 
 let tree_of_constructor_arguments = function
@@ -1433,7 +1433,7 @@ let tree_of_constructor_arguments = function
 
 let tree_of_single_constructor cd =
   let name = Ident.name cd.cd_id in
-  let ret = Option.map (tree_of_typexp [] Type) cd.cd_res in
+  let ret = Option.map (tree_of_typexp Type) cd.cd_res in
   let args = tree_of_constructor_arguments cd.cd_args in
   {
       ocstr_name = name;
@@ -1554,13 +1554,13 @@ let tree_of_type_decl id decl =
         decl.type_params decl.type_variance
     in
     (Ident.name id,
-     List.map2 (fun ty cocn -> type_param cocn (tree_of_typexp [] Type ty))
+     List.map2 (fun ty cocn -> type_param cocn (tree_of_typexp Type ty))
        params vari)
   in
   let tree_of_manifest ty1 =
     match ty_manifest with
     | None -> ty1
-    | Some ty -> Otyp_manifest (tree_of_typexp [] Type ty, ty1)
+    | Some ty -> Otyp_manifest (tree_of_typexp Type ty, ty1)
   in
   let (name, args) = type_defined decl in
   let constraints = tree_of_constraints params in
@@ -1570,7 +1570,7 @@ let tree_of_type_decl id decl =
         begin match ty_manifest with
         | None -> (Otyp_abstract, Public, false)
         | Some ty ->
-            tree_of_typexp [] Type ty, decl.type_private, false
+            tree_of_typexp Type ty, decl.type_private, false
         end
     | Type_variant (cstrs, rep) ->
         tree_of_manifest
@@ -1655,7 +1655,7 @@ let add_extension_constructor_to_preparation ext =
   Option.iter prepare_type ext.ext_ret_type
 
 let extension_constructor_args_and_ret_type_subtree ext_args ext_ret_type =
-  let ret = Option.map (tree_of_typexp [] Type) ext_ret_type in
+  let ret = Option.map (tree_of_typexp Type) ext_ret_type in
   let args = tree_of_constructor_arguments ext_args in
   (args, ret)
 
@@ -1695,7 +1695,7 @@ let prepared_tree_of_extension_constructor id ext es =
     param_scope
       (fun () ->
          List.iter (Aliases.add_printed ~non_gen:false) ty_params;
-         List.map2 (fun v ty -> type_param v (tree_of_typexp [] Type ty))
+         List.map2 (fun v ty -> type_param v (tree_of_typexp Type ty))
           ty_variances ty_params
       )
   in
@@ -1736,7 +1736,7 @@ let tree_of_value_description id decl =
   (* Format.eprintf "@[%a@]@." raw_type_expr decl.val_type; *)
   let id = Ident.name id in
   let () = prepare_for_printing [decl.val_type] in
-  let ty = tree_of_typexp [] Type_scheme decl.val_type in
+  let ty = tree_of_typexp Type_scheme decl.val_type in
   let vd =
     { oval_name = id;
       oval_type = ty;
@@ -1763,7 +1763,7 @@ let prepare_method _lab (priv, _virt, ty) =
 
 let tree_of_method mode (lab, priv, virt, ty) =
   let (ty, tyl) = method_type priv ty in
-  let tty = tree_of_typexp [] mode ty in
+  let tty = tree_of_typexp mode ty in
   Variable_names.remove_names (List.map Transient_expr.repr tyl);
   let priv = priv <> Mpublic in
   let virt = virt = Virtual in
@@ -1822,7 +1822,7 @@ let rec tree_of_class_type mode params =
       let csil =
         List.fold_left
           (fun csil (l, m, v, t) ->
-            Ocsg_value (l, m = Mutable, v = Virtual, tree_of_typexp [] mode t)
+            Ocsg_value (l, m = Mutable, v = Virtual, tree_of_typexp mode t)
             :: csil)
           csil all_vars
       in
@@ -1846,16 +1846,16 @@ let rec tree_of_class_type mode params =
        if is_optional l then
          match get_desc ty with
          | Tconstr(path, [ty], _) when Path.same path Predef.path_option ->
-             tree_of_typexp [] mode ty
+             tree_of_typexp mode ty
          | _ -> Otyp_stuff "<hidden>"
-       else tree_of_typexp [] mode ty in
+       else tree_of_typexp mode ty in
       Octy_arrow (lab, tr, tree_of_class_type mode params cty)
 
 
 let tree_of_class_param param variance =
   let ot_variance = syntactic_variance variance
       ~with_variance:(!Clflags.print_variance || not (is_Tvar param)) in
-  match tree_of_typexp [] Type_scheme param with
+  match tree_of_typexp Type_scheme param with
     Otyp_var (ot_non_gen, ot_name) -> {ot_non_gen; ot_name; ot_variance}
   | _ -> {ot_non_gen=plain false; ot_name="?"; ot_variance}
 
@@ -2092,22 +2092,22 @@ let trees_of_type_expansion mode (Errortrace.{ty = t; expanded = t'},htarget) =
       let t = Otyp_constr (path, tree_of_typlist htarget mode params) in
       Aliases.reset ();
       Aliases.mark_loops t';
-      let t' = tree_of_typexp htarget mode t' in
+      let t' = tree_of_typexp ~htarget mode t' in
       With_expansion (t,t')
   | None ->
       Aliases.mark_loops t;
       if same_path t t'
       then begin
         Aliases.add_delayed (proxy t);
-        Same (tree_of_typexp htarget mode t)
+        Same (tree_of_typexp ~htarget mode t)
       end
       else begin
         let t' = if proxy t == proxy t' then unalias t' else t' in
         Aliases.mark_loops t';
         (* beware order matter due to side effect,
            e.g. when printing object types *)
-        let first = tree_of_typexp htarget mode t in
-        let second = tree_of_typexp htarget mode t' in
+        let first = tree_of_typexp ~htarget mode t in
+        let second = tree_of_typexp ~htarget mode t' in
         if first = second then Same first else With_expansion (first,second)
       end
 

@@ -95,7 +95,8 @@ val add_type_to_preparation: type_expr -> unit
 type type_or_scheme = Type | Type_scheme
 
 val tree_of_typexp:
-  Errortrace.highlight_target list -> type_or_scheme -> type_expr -> out_type
+  ?htarget:Errortrace.highlight_target list -> type_or_scheme -> type_expr
+  -> out_type
 (** [tree_of_typexp] generate the [outcometree] for a prepared type
     expression.*)
 
