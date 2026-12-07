@@ -8,6 +8,11 @@ utils/binutils.cmo : \
 utils/binutils.cmx : \
     utils/binutils.cmi
 utils/binutils.cmi :
+utils/bitvector.cmo : \
+    utils/bitvector.cmi
+utils/bitvector.cmx : \
+    utils/bitvector.cmi
+utils/bitvector.cmi :
 utils/build_path_prefix_map.cmo : \
     utils/build_path_prefix_map.cmi
 utils/build_path_prefix_map.cmx : \
