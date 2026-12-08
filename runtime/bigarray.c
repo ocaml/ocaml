@@ -170,6 +170,9 @@ CAMLexport void caml_ba_finalize(value v)
 
 /* Comparison of two big arrays */
 
+#define CAML_BA_KIND_LAYOUT_MASK \
+  ((int)CAML_BA_KIND_MASK | (int)CAML_BA_LAYOUT_MASK)
+
 CAMLexport int caml_ba_compare(value v1, value v2)
 {
   struct caml_ba_array * b1 = Caml_ba_array_val(v1);
@@ -179,8 +182,8 @@ CAMLexport int caml_ba_compare(value v1, value v2)
   int i;
 
   /* Compare kind & layout in case the arguments are of different types */
-  flags1 = b1->flags & (CAML_BA_KIND_MASK | CAML_BA_LAYOUT_MASK);
-  flags2 = b2->flags & (CAML_BA_KIND_MASK | CAML_BA_LAYOUT_MASK);
+  flags1 = b1->flags & CAML_BA_KIND_LAYOUT_MASK;
+  flags2 = b2->flags & CAML_BA_KIND_LAYOUT_MASK;
   if (flags1 != flags2) return flags2 - flags1;
   /* Compare number of dimensions */
   if (b1->num_dims != b2->num_dims) return b2->num_dims - b1->num_dims;
@@ -373,7 +376,7 @@ CAMLexport void caml_ba_serialize(value v,
 
   /* Serialize header information */
   caml_serialize_int_4(b->num_dims);
-  caml_serialize_int_4(b->flags & (CAML_BA_KIND_MASK | CAML_BA_LAYOUT_MASK));
+  caml_serialize_int_4(b->flags & CAML_BA_KIND_LAYOUT_MASK);
   for (i = 0; i < b->num_dims; i++) {
     intnat len = b->dim[i];
     if (len < 0xffff) {
@@ -989,6 +992,9 @@ CAMLprim value caml_ba_slice(value vb, value vind)
 
 /* Changing the layout of an array (memory is shared) */
 
+#define CAML_BA_KIND_MANAGED_MASK \
+  ((int)CAML_BA_KIND_MASK | (int)CAML_BA_MANAGED_MASK)
+
 CAMLprim value caml_ba_change_layout(value vb, value vlayout)
 {
   CAMLparam2 (vb, vlayout);
@@ -997,7 +1003,7 @@ CAMLprim value caml_ba_change_layout(value vb, value vlayout)
   /* if the layout is different, change the flags and reverse the dimensions */
   if (Caml_ba_layout_val(vlayout) != (b->flags & CAML_BA_LAYOUT_MASK)) {
     /* change the flags to reflect the new layout */
-    int flags = (b->flags & (CAML_BA_KIND_MASK | CAML_BA_MANAGED_MASK))
+    int flags = (b->flags & CAML_BA_KIND_MANAGED_MASK)
                  | Caml_ba_layout_val(vlayout);
     /* reverse the dimensions */
     intnat new_dim[CAML_BA_MAX_NUM_DIMS];
