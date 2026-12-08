@@ -1268,6 +1268,10 @@ OCaml 5.6.0
   socket.
   (Nicolás Ojeda Bär, report by Thomas Gazagnaire, review by Antonin Décimo)
 
+- #15476, #15484: synchronize `Float.Array.shuffle` and `Array.shuffle`
+  error messages.
+  (Namraa Patel, review by Raphaël Proust and Florian Angeletti)
+
 OCaml 5.5.1
 -----------
 
