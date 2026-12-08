@@ -7,19 +7,31 @@
 open Complex
 
 let c re im = { re; im }
+let scale k z = c (ldexp z.re k) (ldexp z.im k)
 
 (* [close u v] is [true] if [u] is [v] up to a relative error of 2^-48
-   plus the smallest subnormal number.  The last bits of a quotient
-   depend on whether the platform contracts multiplications and
-   additions, and a subnormal quotient is rounded twice. *)
+   plus the smallest subnormal number.  An infinite [v] is close only to
+   itself.  The last bits of a quotient depend on the platform, which
+   may contract a multiplication and an addition or compute in extended
+   precision, and a subnormal quotient is rounded twice. *)
 let close u v =
-  u = v || abs_float (u -. v) <= 0x1p-48 *. abs_float v +. 0x1p-1074
+  u = v
+  || (Float.is_finite v
+      && abs_float (u -. v) <= 0x1p-48 *. abs_float v +. 0x1p-1074)
 
-let check z expected =
-  assert (close z.re expected.re && close z.im expected.im)
+let to_string z = Printf.sprintf "(%h, %h)" z.re z.im
 
-let test_div x y expected = check (div x y) expected
-let test_inv x expected = check (inv x) expected
+let check name got want =
+  if not (close got.re want.re && close got.im want.im) then
+    failwith
+      (Printf.sprintf "%s: got %s, expected %s"
+         name (to_string got) (to_string want))
+
+let test_div x y want =
+  check (Printf.sprintf "div %s %s" (to_string x) (to_string y)) (div x y) want
+
+let test_inv x want =
+  check (Printf.sprintf "inv %s" (to_string x)) (inv x) want
 
 (* The operands are the ten hard divisions of M. Baudin and R. L. Smith,
    "A Robust Complex Division in Scilab", arXiv:1210.4539. *)
@@ -63,10 +75,53 @@ let () =
   (* The quotient itself overflows. *)
   test_div z (c 0.25 0.25) (c infinity 0.)
 
+(* The exact real part is 11/277 of an ulp below max_float.  The error
+   of Smith's method can take it to infinity. *)
+let () =
+  let x = c (Float.pred 3.5) (-. (Float.pred 2.25)) in
+  let y = c (ldexp 23. (-1027)) (ldexp 5. (-1027)) in
+  assert ((div x y).re >= Float.pred max_float);
+  assert ((div (scale 513 x) (scale 513 y)).re >= Float.pred max_float);
+  (* The real part is max_float plus the imaginary part of the dividend.
+     A quarter of an ulp of max_float is rounded away and half an ulp
+     rounds to infinity.  Closer to half an ulp, a platform that computes
+     in extended precision rounds twice and also gives infinity. *)
+  let real b = (div (c max_float b) (c 0.5 0.5)).re in
+  assert (real 0x1p969 = max_float);
+  assert (real 0x1p970 = infinity)
+
+(* The ratio of the components of the divisor is exactly 2^-1023, and
+   the numerator of the imaginary part cancels almost entirely. *)
+let () =
+  let x = c 0x1p1023 (Float.pred 1.) in
+  let y = c 49. (ldexp 49. (-1023)) in
+  assert (close (div x y).im (-0x1.4e5e0a72f0539p-59))
+
+(* The exact real parts are close to a subnormal midpoint and round to
+   t.  The computed ones are at most one unit away. *)
+let () =
+  let t = 0x1p-1074 in
+  assert (close (div (c 0x0.e800000000001p-1022 0x0.18p-1022)
+                     (c 0x1p48 0x7p48)).re t);
+  assert (close (div (c 0x1.8000000000004p-51 0.)
+                     (c 0x1.0000000000003p1023 t)).re t);
+  assert (close (div (c t t) (c 2. t)).re t);
+  (* The exact real parts are t/2, -t/2 and 3t/2. *)
+  let real a = (div (c a a) (c 2. 2.)).re in
+  let neg = real (-. t) in
+  assert (close (real t) 0. && close neg 0. && Float.sign_bit neg);
+  assert (close (real (3. *. t)) (2. *. t))
+
+(* The quotient of a subnormal number by itself is one, up to the
+   cancellation error of Smith's method. *)
+let () =
+  let t = 0x1p-1074 in
+  let z = c (22. *. t) (15. *. t) in
+  assert (norm (sub (div z z) one) <= 0x1p-50)
+
 (* Scaling both operands by a power of two leaves the quotient
    unchanged.  The quotient of 3 - 5i by 7 + 2i is (11 - 41i) / 53. *)
 let () =
-  let scale k z = c (ldexp z.re k) (ldexp z.im k) in
   List.iter (fun k ->
     test_div (scale k (c 3. (-5.))) (scale k (c 7. 2.))
       (c (11. /. 53.) (-41. /. 53.))
@@ -84,5 +139,7 @@ let () =
 let () =
   test_div zero (c 1. 2.) zero;
   test_div one (c infinity 1.) zero;
+  let z = div (c infinity 1.) one in
+  assert (z.re = infinity && Float.is_nan z.im);
   let z = inv zero in
   assert (Float.is_nan z.re && Float.is_nan z.im)
