@@ -840,6 +840,9 @@ OCaml 5.6.0
 - #15276: Add warnings 74 and 75 to the ocamlc man page.
   (Abhay Chaudhary, report by Kate Deplaix, review by Florian Angeletti)
 
+- #15474: Add missing favicon to the web manual.
+  (Çağatay Yiğit Şahin, Cuihtlauac Alvarado, review by Florian Angeletti)
+
 ### Compiler user-interface and warnings:
 
 - #14958, #15120: Improve error messages for Duplicate_constructor and
