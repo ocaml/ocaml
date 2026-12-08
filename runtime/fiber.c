@@ -723,6 +723,16 @@ CAMLprim value caml_continuation_use (value cont)
   return v;
 }
 
+CAMLexport value caml_continuation_refresh (value cont)
+{
+  CAMLparam1(cont);
+  CAMLlocal1(nk);
+  CAMLassert(!Is_young(cont));
+  nk = caml_alloc_1(Cont_tag, Val_ptr(NULL));
+  Field(nk, 0) = caml_continuation_use_noexc(cont);
+  CAMLreturn(nk);
+}
+
 CAMLprim value caml_continuation_use_and_update_handler_noexc
   (value cont, value hval, value hexn, value heff)
 {

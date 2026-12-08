@@ -1371,6 +1371,15 @@ do_resume: {
     Instruct(REPERFORMTERM): {
       value eff = accu;
       value cont = sp[0];
+      if (!Is_young(cont)) {
+        sp -= 1;
+        sp[0] = eff;
+        Setup_for_c_call;
+        cont = caml_continuation_refresh(cont);
+        Restore_after_c_call;
+        eff = sp[0];
+        sp += 1;
+      }
       struct stack_info* cont_tail = Ptr_val(Field(cont, 0));
       struct stack_info* cont_head = Stack_parent(cont_tail);
       struct stack_info* self = domain_state->current_stack;
