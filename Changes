@@ -177,6 +177,11 @@ Working version
   the same time.
   (icchon, report and review by KC Sivaramakrishnan)
 
+* #12675, #15250, #15486: Lazy, Event, Semaphore and Dynlink clean up
+  after an asynchronous exception. Mutex.unlock, Condition.signal and
+  Condition.broadcast are primitives.
+  (KC Sivaramakrishnan, report by polytypic and KC Sivaramakrishnan)
+
 - #15252, #15368, #15369, #15371, #15380: check arguments to Unix.kill, waitpid,
   alarm, mktime and Sys.signal before narrowing. Unix.alarm rejects negative
   delays. On Unix, getpwuid, getgrgid, setuid, setgid and initgroups
