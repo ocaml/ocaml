@@ -61,7 +61,7 @@ quote1 () {
 
 #########################################################################
 # Log our parameters and environment variables
-echo "tools/ci/inria/main:"
+echo "$0:"
 echo "arguments: $*"
 echo "OCAML_CONFIGURE_OPTIONS=$OCAML_CONFIGURE_OPTIONS"
 echo "OCAML_JOBS=$OCAML_JOBS"
