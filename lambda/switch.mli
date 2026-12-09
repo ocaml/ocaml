@@ -92,7 +92,7 @@ module type S =
     (* [make_const n] generates a term for the integer constant [n] *)
     val make_const : int -> arg
     (* [make_negative_offset arg n] generates a term for substrating
-       the constant integer [n] to the term [arg] *)
+       the constant integer [n] from the term [arg] *)
     val make_negative_offset : arg -> int -> arg
     (* [make_prim p args] generates a test using the primitive operation [p]
        applied to arguments [args] *)
