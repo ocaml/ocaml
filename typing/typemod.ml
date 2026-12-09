@@ -2824,13 +2824,15 @@ and type_open_decl_aux ?used_slot ?toplevel ~funct_body names env od =
 and type_structure ?(toplevel = None) ~funct_body anchor env sstr =
   let names = Signature_names.create () in
   let toplevel_sig = Option.value toplevel ~default:[] in
-  let rec type_struct env shape_map sstr str_acc sig_acc
-      sig_acc_include_functor =
+  let rec type_struct env shape_map sstr str_acc sig_acc =
     match sstr with
     | [] -> (List.rev str_acc, List.rev sig_acc, shape_map, env)
     | pstr :: srem ->
         let previous_saved_types = Cmt_format.get_saved_types () in
         let str, sg, shape_map, new_env =
+          let sig_acc_include_functor =
+            if toplevel_sig = [] then sig_acc else sig_acc @ toplevel_sig
+          in
           type_str_item ~names ~toplevel ~funct_body anchor env shape_map pstr
             sig_acc_include_functor
         in
@@ -2838,12 +2840,11 @@ and type_structure ?(toplevel = None) ~funct_body anchor env sstr =
                                     :: previous_saved_types);
         type_struct new_env shape_map srem (str :: str_acc)
           (List.rev_append sg sig_acc)
-          (List.rev_append sg sig_acc_include_functor)
   in
   let previous_saved_types = Cmt_format.get_saved_types () in
   let run () =
     let (items, sg, shape_map, final_env) =
-      type_struct env Shape.Map.empty sstr [] [] toplevel_sig
+      type_struct env Shape.Map.empty sstr [] []
     in
     let str = { str_items = items; str_type = sg; str_final_env = final_env } in
     Cmt_format.set_saved_types
