@@ -10,6 +10,10 @@ OCaml 4.14 maintenance version
 - #15452, OSEC-2026-22: correct Windows implementation on error paths.
   (David Allsopp, review by Nicolás Ojeda Bär)
 
+- #15480: Fix compilation on recent Visual Studio where fmin is now an intrinsic
+  and cannot be overridden.
+  (David Allsopp, review by Antonin Décimo)
+
 OCaml 4.14.5 (6 November 2026)
 -------------------------------
 
