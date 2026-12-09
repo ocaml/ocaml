@@ -53,6 +53,11 @@ Working version
   having weaker alignment constraints.
   (Stéphane Glondu)
 
+- #15497: Stop dismissing the values of the major allocation counters without
+  emitting the corresponding runtime events. Reconciles GC stats and runtime
+  events w.r.t. major allocations.
+  (Benjamin Canou, review by ????)
+
 ### Code generation and optimizations:
 
 - #14980: Emit direct assembly for `Atomic.exchange` and
