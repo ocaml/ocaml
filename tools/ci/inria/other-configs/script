@@ -71,7 +71,8 @@ build "reserved header bits" \
 
 OCAMLRUNPARAM="c=1" \
 build "cleanup at exit, clang" \
-        -conf CC=clang-18
+        -conf CC=clang-18 \
+        -conf --disable-dependency-generation
 
 build "pic" \
         -conf --with-pic
