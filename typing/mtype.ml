@@ -142,7 +142,8 @@ let rec sig_make_manifest sg =
     [] -> []
   | (Sig_value _ | Sig_class _ | Sig_class_type _) as t :: rem ->
     t :: sig_make_manifest rem
-  | Sig_type (id,decl,rs,vis) :: rem ->
+  | Sig_type (id,decl,rs,vis) :: rem
+    when Btype.is_row_name (Ident.name id) (* Filter out private row types *) ->
     let newdecl =
       match decl.type_manifest, decl.type_private, decl.type_kind with
         Some _, Public, _ -> decl
@@ -158,7 +159,7 @@ let rec sig_make_manifest sg =
           { decl with type_manifest = manif }
     in
     Sig_type(Ident.rename id, newdecl, rs, vis) :: sig_make_manifest rem
-  | Sig_typext _ as sigelt :: rem ->
+  | (Sig_type _ | Sig_typext _) as sigelt :: rem ->
     sigelt :: sig_make_manifest rem
   | Sig_module(id, pres, md, rs, vis) :: rem ->
     let md =
