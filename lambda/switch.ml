@@ -481,8 +481,6 @@ let rec pkey chan  = function
    This condition is checked by zyva
 *)
 
-  let ok_inter = ref false
-
   (* Compute a good test sequence. *)
   let rec opt_count cases =
     let key = make_key cases in
@@ -531,24 +529,21 @@ let rec pkey chan  = function
     let sep,csep = divide cases
 
     and inter,cinter =
-      if !ok_inter then begin
-        let _,_,act0 = cases.(0)
-        and _,_,act1 = cases.(lcases-1) in
-        if act0 = act1 then begin
-          let low, high, inside, outside = coupe_inter 1 (lcases-2) cases in
-          let _,(cmi,cinside) = opt_count inside
-          and _,(cmo,coutside) = opt_count outside
-          and cmij = {n=1 ; ni=(if low=high then 0 else 1)}
-          and cij = {n=1 ; ni=(if low=high then 0 else 1)} in
-          add_test cij cinside ;
-          add_test cij coutside ;
-          if less_tests cmi cmo then
-            add_test cmij cmo
-          else
-            add_test cmij cmi ;
-          Inter (1,lcases-2),(cmij,cij)
-        end else
-          Inter (-1,-1),(too_much, too_much)
+      let _,_,act0 = cases.(0)
+      and _,_,act1 = cases.(lcases-1) in
+      if act0 = act1 then begin
+        let low, high, inside, outside = coupe_inter 1 (lcases-2) cases in
+        let _,(cmi,cinside) = opt_count inside
+        and _,(cmo,coutside) = opt_count outside
+        and cmij = {n=1 ; ni=(if low=high then 0 else 1)}
+        and cij = {n=1 ; ni=(if low=high then 0 else 1)} in
+        add_test cij cinside ;
+        add_test cij coutside ;
+        if less_tests cmi cmo then
+          add_test cmij cmo
+        else
+          add_test cmij cmi ;
+        Inter (1,lcases-2),(cmij,cij)
       end else
         Inter (-1,-1),(too_much, too_much) in
     if less2tests csep cinter then
@@ -585,54 +580,29 @@ let rec pkey chan  = function
       !best, !best_cost in
 
     let ilow, ihigh, with_inter =
-      if not !ok_inter then
-        let rlow = ref (-1) and rhigh = ref (-1)
-        and best_cost= ref (too_much,too_much) in
-        for i=1 to lcases-2 do
-          let low, high, inside, outside = coupe_inter i i cases in
-          if low=high then begin
-            let _,(cmi,cinside) = opt_count inside
-            and _,(cmo,coutside) = opt_count outside
-            and cmij = {n=1 ; ni=0}
-            and cij = {n=1 ; ni=0} in
-            add_test cij cinside ;
-            add_test cij coutside ;
-            if less_tests cmi cmo then
-              add_test cmij cmo
-            else
-              add_test cmij cmi ;
-            if less2tests (cmij,cij) !best_cost then begin
-              rlow := i ;
-              rhigh := i ;
-              best_cost := (cmij,cij)
-            end
+      let rlow = ref (-1) and rhigh = ref (-1)
+      and best_cost= ref (too_much,too_much) in
+      for i=1 to lcases-2 do
+        for j=i to lcases-2 do
+          let low, high, inside, outside = coupe_inter i j cases in
+          let _,(cmi,cinside) = opt_count inside
+          and _,(cmo,coutside) = opt_count outside
+          and cmij = {n=1 ; ni=(if low=high then 0 else 1)}
+          and cij = {n=1 ; ni=(if low=high then 0 else 1)} in
+          add_test cij cinside ;
+          add_test cij coutside ;
+          if less_tests cmi cmo then
+            add_test cmij cmo
+          else
+            add_test cmij cmi ;
+          if less2tests (cmij,cij) !best_cost then begin
+            rlow := i ;
+            rhigh := j ;
+            best_cost := (cmij,cij)
           end
-        done ;
-        !rlow, !rhigh, !best_cost
-      else
-        let rlow = ref (-1) and rhigh = ref (-1)
-        and best_cost= ref (too_much,too_much) in
-        for i=1 to lcases-2 do
-          for j=i to lcases-2 do
-            let low, high, inside, outside = coupe_inter i j cases in
-            let _,(cmi,cinside) = opt_count inside
-            and _,(cmo,coutside) = opt_count outside
-            and cmij = {n=1 ; ni=(if low=high then 0 else 1)}
-            and cij = {n=1 ; ni=(if low=high then 0 else 1)} in
-            add_test cij cinside ;
-            add_test cij coutside ;
-            if less_tests cmi cmo then
-              add_test cmij cmo
-            else
-              add_test cmij cmi ;
-            if less2tests (cmij,cij) !best_cost then begin
-              rlow := i ;
-              rhigh := j ;
-              best_cost := (cmij,cij)
-            end
-          done
-        done ;
-        !rlow, !rhigh, !best_cost in
+        done
+      done ;
+      !rlow, !rhigh, !best_cost in
     let r = ref (Inter (ilow,ihigh)) and rc = ref with_inter in
     if less2tests with_sep !rc then begin
       r := Sep lim ; rc := with_sep
@@ -1040,10 +1010,6 @@ let rec pkey chan  = function
 
 
   let do_zyva loc arg cases actions =
-    let old_ok = !ok_inter in
-    ok_inter := true;
-    if !ok_inter <> old_ok then Hashtbl.clear t ;
-
     let s = {cases=cases ; actions=actions} in
 
 (*
@@ -1072,27 +1038,9 @@ let rec pkey chan  = function
 
   (* Standard entry point. *)
   let zyva loc arg cases actions =
-    assert (Array.length cases > 0) ;
+    assert (Array.length cases > 0);
     let actions = actions.act_get_shared () in
     let hs,actions = abstract_shared actions in
     hs (do_zyva loc arg cases actions)
-
-  (* Generate code using test sequences only, not Arg.make_switch *)
-  and test_sequence ?(low=min_int) ?(high=max_int) arg cases actions =
-    assert (Array.length cases > 0) ;
-    let actions = actions.act_get_shared () in
-    let hs,actions = abstract_shared actions in
-    let old_ok = !ok_inter in
-    ok_inter := false ;
-    if !ok_inter <> old_ok then Hashtbl.clear t ;
-    let s =
-      {cases=cases ;
-       actions=Array.map (fun act -> (fun _ -> act)) actions} in
-(*
-  Printf.eprintf "SEQUENCE: %B\n" !ok_inter ;
-  pcases stderr cases ;
-  prerr_endline "" ;
-*)
-    hs (c_test (Ctx.make ~low ~high arg) s)
 
 end

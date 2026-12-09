@@ -3429,9 +3429,9 @@ let combine_constructor loc arg pat_env cstr partial ctx def actions =
   | _ ->
     combine_regular_constructor loc arg cstr partial ctx def actions
 
-let make_test_sequence_variant_constant fail arg int_lambda_list =
+let make_test_sequence_variant_constant loc fail arg int_lambda_list =
   let cases, actions = as_interval fail int_lambda_list in
-  Switcher.test_sequence arg cases actions
+  Switcher.zyva loc arg cases actions
 
 let call_switcher_variant_constant loc fail arg int_lambda_list =
   call_switcher loc fail arg int_lambda_list
@@ -3486,7 +3486,7 @@ let combine_variant loc row arg partial ctx def (tag_lambda_list, total1, _pats)
         | [ (_, act1) ], [ (_, act2) ] when fail = None ->
             test_int_or_block arg act1 act2
         | _, [] -> (
-            let lam = make_test_sequence_variant_constant fail arg consts in
+            let lam = make_test_sequence_variant_constant loc fail arg consts in
             (* PR#11587: Switcher.test_sequence expects integer inputs, so
                if the type allows pointers we must filter them away. *)
             match fail with
