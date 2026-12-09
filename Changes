@@ -287,6 +287,11 @@ Working version
   preempted, and the child could hang at exit with OCAMLRUNPARAM=c.
   (Koushik, report and review by KC Sivaramakrishnan)
 
+- #15157, #15160, #15161, #15244: Fix overflows in native code array indexing
+  and right shifts.
+  (Stefan Muenzel, review by Zane Hambly and Vincent Laviron, reports by
+   Stefan Muenzel, KC Sivaramakrishnan, and Michael Bacarella)
+
 OCaml 5.6.0
 -----------
 
