@@ -287,6 +287,11 @@ Working version
   preempted, and the child could hang at exit with OCAMLRUNPARAM=c.
   (Koushik, report and review by KC Sivaramakrishnan)
 
+- #15479: Fix `Complex.div` and `Complex.inv` returning NaN, infinity, zero
+  or an inaccurate result when an intermediate computation overflows or
+  underflows although the quotient is representable.
+  (Sora Morimoto)
+
 OCaml 5.6.0
 -----------
 
