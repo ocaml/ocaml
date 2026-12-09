@@ -979,6 +979,7 @@ static void domain_create(uintnat initial_minor_heap_wsize,
   domain_state->allocated_words_direct = 0;
   domain_state->allocated_words_suspended = 0;
   domain_state->allocated_words_resumed = 0;
+  domain_state->delayed_allocated_words = 0;
   domain_state->current_ramp_up_allocated_words_diff = 0;
   domain_state->swept_words = 0;
 
@@ -2356,6 +2357,14 @@ void caml_domain_terminate(bool last)
       caml_plat_lock_blocking(&s->lock);
       caml_plat_broadcast(&s->cond);
       caml_plat_unlock(&s->lock);
+
+      /* Report the remaining major allocations here since
+         [caml_teardown_major_gc] below calls [update_major_slice_work]
+         with [log_events = 0]. */
+      CAML_EV_COUNTER(EV_C_MAJOR_ALLOCATED_WORDS,
+                      domain_state->allocated_words);
+      CAML_EV_COUNTER(EV_C_MAJOR_ALLOCATED_WORDS,
+                      domain_state->delayed_allocated_words);
 
       /* We must signal domain termination before releasing [all_domains_lock]:
          after that, this domain will no longer take part in STWs and emitting

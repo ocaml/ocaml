@@ -1014,6 +1014,9 @@ update_major_slice_work(intnat howmuch,
   dom_st->current_ramp_up_allocated_words_diff +=
     dom_st->allocated_words_suspended;
 
+  if (!log_events)
+    dom_st->delayed_allocated_words +=
+      dom_st->allocated_words;
   dom_st->allocated_words = 0;
   dom_st->allocated_words_direct = 0;
   dom_st->allocated_words_suspended = 0;
@@ -2620,6 +2623,8 @@ void caml_finish_marking (void)
     Caml_state->stat_major_words += Caml_state->allocated_words;
     Caml_state->current_ramp_up_allocated_words_diff +=
       Caml_state->allocated_words_suspended;
+    Caml_state->delayed_allocated_words +=
+      Caml_state->allocated_words;
     Caml_state->allocated_words = 0;
     Caml_state->allocated_words_direct = 0;
     Caml_state->allocated_words_suspended = 0;

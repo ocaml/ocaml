@@ -113,6 +113,13 @@ DOMAIN_STATE(intnat, current_ramp_up_allocated_words_diff)
 
 DOMAIN_STATE(uintnat, swept_words)
 
+DOMAIN_STATE(uintnat, delayed_allocated_words)
+/* Some major allocations are not published in runtime events,
+   mostly to avoid flooding the event ring.
+   These allocations are kept here, and a final event is emitted
+   at domain/program termination, so that the event trace of a domain
+   accurately counts all of its major allocations. */
+
 DOMAIN_STATE(caml_gc_policy, gc_policy)
 /* Domain-local GC policy setting. */
 
