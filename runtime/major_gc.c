@@ -2095,6 +2095,14 @@ static void stw_try_cycle_all_domains(
   CAML_EV_COUNTER(EV_C_MAJOR_HEAP_LARGE_BLOCKS,
                   (uintnat)local_stats.large_blocks);
 
+  /* Flush delayed allocation counts */
+  CAML_EV_COUNTER(EV_C_MAJOR_ALLOCATED_WORDS,
+                  domain->delayed_allocated_words);
+  CAML_EV_COUNTER(EV_C_MAJOR_DIRECT_ALLOCATED_WORDS,
+                  domain->delayed_allocated_words_direct);
+  domain->delayed_allocated_words = 0;
+  domain->delayed_allocated_words_direct = 0;
+  
   domain->sweeping_done = 0;
   domain->marking_done = 0;
 

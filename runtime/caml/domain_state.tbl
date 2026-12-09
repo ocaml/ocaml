@@ -116,9 +116,10 @@ DOMAIN_STATE(uintnat, swept_words)
 DOMAIN_STATE(uintnat, delayed_allocated_words)
 /* Some major allocations are not published in runtime events,
    mostly to avoid flooding the event ring.
-   These allocations are kept here, and a final event is emitted
-   at domain/program termination, so that the event trace of a domain
-   accurately counts all of its major allocations. */
+   These allocations are kept here, and a single event is emitted
+   at domain/program termination, as well as at the end of major GCs,
+   so that the event trace of a domain  accurately counts all of its
+   major allocations, without event flooding. */
 
 DOMAIN_STATE(uintnat, delayed_allocated_words_direct)
 /* Same as [delayed_allocated_words] but for allocated_words_direct */
