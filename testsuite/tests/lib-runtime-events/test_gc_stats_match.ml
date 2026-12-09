@@ -74,6 +74,7 @@ type event_stats = {
   mutable ev_minor_words : int;
   mutable ev_promoted_words : int;
   mutable ev_major_words : int;
+  mutable ev_major_words_direct : int;
   mutable ev_minor_collections : int;
   mutable ev_major_collections : int;
 }
@@ -164,6 +165,7 @@ let run_and_check ~exact child_prog cwd label runparam =
     ev_minor_words = 0;
     ev_promoted_words = 0;
     ev_major_words = 0;
+    ev_major_words_direct = 0;
     ev_minor_collections = 0;
     ev_major_collections = 0;
   } in
@@ -177,6 +179,8 @@ let run_and_check ~exact child_prog cwd label runparam =
         ev.ev_promoted_words <- ev.ev_promoted_words + value
     | EV_C_MAJOR_ALLOCATED_WORDS ->
         ev.ev_major_words <- ev.ev_major_words + value
+    | EV_C_MAJOR_DIRECT_ALLOCATED_WORDS ->
+        ev.ev_major_words_direct <- ev.ev_major_words_direct + value
     | _ -> ()
   in
 
@@ -230,10 +234,13 @@ let run_and_check ~exact child_prog cwd label runparam =
       true
   in
 
+  let major_words_direct = gc_stats.major_words - gc_stats.promoted_words in
+
   let ok =
     check "minor_words" gc_stats.minor_words ev.ev_minor_words
     && check "promoted_words" gc_stats.promoted_words ev.ev_promoted_words
     && check "major_words" gc_stats.major_words ev.ev_major_words
+    && check "major_words_direct" major_words_direct ev.ev_major_words_direct
     && check "minor_collections" gc_stats.minor_collections
          ev.ev_minor_collections
     && check "major_collections" gc_stats.major_collections
@@ -245,12 +252,14 @@ let run_and_check ~exact child_prog cwd label runparam =
     Printf.printf "  minor_words=%d\n" gc_stats.minor_words;
     Printf.printf "  promoted_words=%d\n" gc_stats.promoted_words;
     Printf.printf "  major_words=%d\n" gc_stats.major_words;
+    Printf.printf "  major_words_direct (computed)=%d\n" major_words_direct;
     Printf.printf "  minor_collections=%d\n" gc_stats.minor_collections;
     Printf.printf "  major_collections=%d\n" gc_stats.major_collections;
     Printf.printf "\n[%s] Runtime events:\n" label;
     Printf.printf "  minor_words=%d\n" ev.ev_minor_words;
     Printf.printf "  promoted_words=%d\n" ev.ev_promoted_words;
     Printf.printf "  major_words=%d\n" ev.ev_major_words;
+    Printf.printf "  major_words_direct=%d\n" ev.ev_major_words_direct;
     Printf.printf "  minor_collections=%d\n" ev.ev_minor_collections;
     Printf.printf "  major_collections=%d\n" ev.ev_major_collections
   end;
