@@ -31,7 +31,7 @@ pipeline {
     }
   }
   post {
-    regression {
+    unsuccessful {
       emailext (
         to: 'Sebastien.Hinderer@inria.fr, thomas.refis@gmail.com',
         subject: 'Job $JOB_NAME $BUILD_STATUS (build #$BUILD_NUMBER)',
