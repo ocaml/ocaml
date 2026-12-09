@@ -283,16 +283,23 @@ let output_epilogue env f =
     if fp then (
       emit_stack_adjustment (n - 16);
       `	ldp	x29, x30, [sp], #16\n`;
-      cfi_adjust_cfa_offset (-16)
+      cfi_adjust_cfa_offset (-16);
+      cfi_restore ~reg:29;
+      cfi_restore ~reg:30
     ) else (
       `	ldr	x30, [sp, #{emit_int (n-8)}]\n`;
+      cfi_restore ~reg:30;
       emit_stack_adjustment n
     )
   else if n > 0 then
     emit_stack_adjustment n;
   f();
-  (* reset CFA back because function body may continue *)
-  if n > 0 then cfi_adjust_cfa_offset n
+  (* reset CFA and saved registers because function body may continue *)
+  if n > 0 then cfi_adjust_cfa_offset n;
+  if env.f.fun_frame_required then begin
+    if fp then cfi_offset ~reg:29 (* frame pointer *) ~offset:(-16);
+    cfi_offset ~reg:30 (* return address *) ~offset:(-8)
+  end
 
 (* Output add-immediate / sub-immediate / cmp-immediate instructions *)
 
