@@ -19,6 +19,7 @@
 #ifdef CAML_INTERNALS
 
 #include <stdbool.h>
+#include "domain_state.h"
 
 typedef enum {
   Phase_sweep_main,
@@ -92,16 +93,40 @@ void caml_reset_major_pacing(bool add_overhead);
    so it need not be atomic */
 extern uintnat caml_major_cycles_completed;
 
-#define Caml_update_major_allocated_words(kind, self, words, direct) \
-  do {                                                               \
-    (self)->allocated_words->kind += (words);                        \
-    if (direct) {                                                    \
-      (self)->allocated_words_direct->kind += (words);               \
-    }                                                                \
-    if ((self)->gc_policy & CAML_GC_RAMP_UP) {                       \
-      (self)->allocated_words_suspended->kind += (words);            \
-    }                                                                \
-  }while(0)
+/* Return the AWU factor k for off-heap allocations:
+   1 word allocated on-heap yields 1 AWU
+   1 word allocated off-heap yields k AWU
+  This lets us use one counter for both on-heap and off-heap allocations,
+  because the GC work-to-do is proportional to AWUs in all phases.
+*/
+double caml_gc_off_on_ratio(void);
+
+static inline void Caml_update_major_alloc_on_heap(
+       caml_domain_state *self, uintnat words, int direct)
+{
+  (self)->allocated_words_on_heap += (words);
+  if (direct) {
+    (self)->allocated_awu_direct += (words);
+  }
+  if ((self)->gc_policy & CAML_GC_RAMP_UP) {
+    (self)->allocated_awu_suspended += (words);
+  }
+}
+
+static inline void Caml_update_major_alloc_off_heap(
+       caml_domain_state *self, uintnat words, int direct)
+{
+  (self)->allocated_words_off_heap += (words);
+  if (direct || ((self)->gc_policy & CAML_GC_RAMP_UP)) {
+    double pp_k = caml_gc_off_on_ratio();
+    if (direct) {
+      (self)->allocated_awu_direct += pp_k * (words);
+    }
+    if ((self)->gc_policy & CAML_GC_RAMP_UP) {
+      (self)->allocated_awu_suspended += pp_k * (words);
+    }
+  }
+}
 
 #endif /* CAML_INTERNALS */
 

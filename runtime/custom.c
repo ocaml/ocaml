@@ -62,7 +62,7 @@ CAMLexport value caml_alloc_custom (const struct custom_operations * ops,
   } else {
     result = caml_alloc_shr(wosize, Custom_tag);
     caml_domain_state *d = Caml_state;
-    Caml_update_major_allocated_words(off_heap, d, mem, 1);
+    Caml_update_major_alloc_off_heap(d, mem, 1);
     Custom_ops_val(result) = ops;
     result = caml_check_urgent_gc(result);
   }

@@ -114,7 +114,7 @@ CAMLprim value caml_gc_counters(value v)
   double minwords = caml_gc_minor_words_unboxed();
   double prowords = (double)Caml_state->stat_promoted_words;
   double majwords = Caml_state->stat_major_words +
-                    (double) Caml_state->allocated_words->on_heap;
+                    (double) Caml_state->allocated_words_on_heap;
 
   minwords_ = caml_copy_double(minwords);
   prowords_ = caml_copy_double(prowords);
@@ -451,20 +451,20 @@ CAMLprim value caml_ml_runtime_warnings_enabled(value unit)
 
 /* Ramp-up phase. */
 
-static caml_alloc_counter get_ramp_up_suspended_words(void) {
-  caml_alloc_counter r;
-  Caml_ac_op(r, *Caml_state->current_ramp_up_allocated_words_diff, +,
-             *Caml_state->allocated_words_suspended);
-  return r;
+static double get_ramp_up_suspended_awu (void)
+{
+  return Caml_state->current_ramp_up_allocated_awu_diff
+         + Caml_state->allocated_awu_suspended;
 }
 
-static void set_ramp_up_suspended_words(caml_alloc_counter suspended_words) {
-  Caml_ac_op(*Caml_state->current_ramp_up_allocated_words_diff,
-             suspended_words, -, *Caml_state->allocated_words_suspended);
+static void set_ramp_up_suspended_awu (double suspended_awu)
+{
+  Caml_state->current_ramp_up_allocated_awu_diff =
+    suspended_awu - Caml_state->allocated_awu_suspended;
 }
 
-caml_result caml_gc_ramp_up(value callback,
-                            caml_alloc_counter *out_suspended_words) {
+caml_result caml_gc_ramp_up (value callback, double *out_suspended_awu)
+{
     /* Calls to [caml_gc_ramp_up] could be nested, so we are careful
        to save the current setting beforehand and restore it afterwards.
 
@@ -483,25 +483,21 @@ caml_result caml_gc_ramp_up(value callback,
 
     /* Save the suspended words of a potential outer phase,
        and start a new ramp_up phase. */
-    caml_alloc_counter suspended_words_outer = get_ramp_up_suspended_words();
-    CAMLassert (ramp_up_already
-                || (suspended_words_outer.on_heap == 0
-                    && suspended_words_outer.off_heap == 0));
-    caml_alloc_counter zero = {0, 0};
-    set_ramp_up_suspended_words(zero);
+    double suspended_awu_outer = get_ramp_up_suspended_awu();
+    CAMLassert (ramp_up_already || suspended_awu_outer == 0);
+    set_ramp_up_suspended_awu(0.0);
 
     caml_result res = caml_callback_res(callback, Val_unit);
 
     /* Write the suspended words of the inner phase,
        restore the suspended words of the outer phase. */
-    caml_alloc_counter suspended_words_inner = get_ramp_up_suspended_words();
-    *out_suspended_words = suspended_words_inner;
-    set_ramp_up_suspended_words(suspended_words_outer);
+    double suspended_awu_inner = get_ramp_up_suspended_awu();
+    *out_suspended_awu = suspended_awu_inner;
+    set_ramp_up_suspended_awu(suspended_awu_outer);
 
     CAML_GC_MESSAGE(SLICESIZE,
-      "Leaving a GC ramp-up phase; suspended words: %" CAML_PRIuNAT "/%"
-      CAML_PRIuNAT "\n",
-      suspended_words_inner.on_heap, suspended_words_inner.off_heap);
+      "Leaving a GC ramp-up phase; suspended awu: %.2f\n",
+      suspended_awu_inner);
 
     if (!ramp_up_already)
       Caml_state->gc_policy = (Caml_state->gc_policy & ~CAML_GC_RAMP_UP);
@@ -511,15 +507,15 @@ caml_result caml_gc_ramp_up(value callback,
     return res;
 }
 
-void caml_gc_ramp_down(caml_alloc_counter ramp_up_work) {
-  Caml_ac_op (*Caml_state->allocated_words_resumed,
-              *Caml_state->allocated_words_resumed, +, ramp_up_work);
+void caml_gc_ramp_down (double ramp_up_awu)
+{
+  Caml_state->allocated_awu_resumed += ramp_up_awu;
 }
 
 CAMLprim value caml_ml_gc_ramp_up(value callback) {
   CAMLparam1(callback);
   CAMLlocal2(v, c);
-  caml_alloc_counter deferred_work;
+  double deferred_work;
   caml_result res = caml_gc_ramp_up(callback, &deferred_work);
   if (caml_result_is_exception(res)) {
     // We will re-raise the exception below; before that,
@@ -527,17 +523,14 @@ CAMLprim value caml_ml_gc_ramp_up(value callback) {
     caml_gc_ramp_down(deferred_work);
   }
   v = caml_get_value_or_raise(res);
-  c = caml_alloc(2, Abstract_tag);
-  *(caml_alloc_counter *)(Op_val(c)) = deferred_work;
+  c = caml_copy_double(deferred_work);
   CAMLreturn (caml_alloc_2(0, v, c));
 }
 
 CAMLprim value caml_ml_gc_ramp_down(value work) {
-  caml_alloc_counter * resumed_words = (caml_alloc_counter *)Op_val(work);
-  CAML_GC_MESSAGE(SLICESIZE,
-    "GC ramp-down; resumed words: %" CAML_PRIuNAT "/%" CAML_PRIuNAT "\n",
-    resumed_words->on_heap, resumed_words->off_heap);
-  caml_gc_ramp_down(*resumed_words);
+  double resumed_awu = Double_val(work);
+  CAML_GC_MESSAGE(SLICESIZE, "GC ramp-down; resumed awu: %.2f\n", resumed_awu);
+  caml_gc_ramp_down(resumed_awu);
   return Val_unit;
 }
 

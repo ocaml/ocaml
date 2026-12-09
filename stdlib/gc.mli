@@ -274,7 +274,7 @@ external minor : unit -> unit = "caml_gc_minor"
 
 external major_slice : int -> int = "caml_gc_major_slice"
 (** [major_slice n]
-    Do a minor collection and a slice of major collection. [n] is the
+    Do a slice of major collection. [n] is the
     size of the slice: the GC will do enough work to free (on average)
     [n] words of memory. If [n] = 0, the GC will try to do enough work
     to ensure that the next automatic slice has no work to do.
