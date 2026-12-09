@@ -37,7 +37,7 @@ pipeline {
         to: 'ocaml-ci-notifications@inria.fr',
         subject: "[${env.JOB_NAME}/${env.GIT_BRANCH}] " +
           "Build #${env.BUILD_NUMBER} ${currentBuild.currentResult}",
-        body: 'Changes since the last successful build:\n\n' +
+        body: 'Changes since the previous build of this branch:\n\n' +
           '${CHANGES, format="%r %a %m"}\n\n' +
           'See the attached build log or check console output here:\n' +
           '$BUILD_URL\n',
