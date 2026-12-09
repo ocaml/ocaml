@@ -1039,7 +1039,7 @@ let rec pkey chan  = function
     {cases = r ; actions = acts}
 
 
-  let do_zyva loc lh arg cases actions =
+  let do_zyva loc arg cases actions =
     let old_ok = !ok_inter in
     ok_inter := true;
     if !ok_inter <> old_ok then Hashtbl.clear t ;
@@ -1053,7 +1053,7 @@ let rec pkey chan  = function
 *)
     let n_clusters,k = comp_clusters s in
     let clusters = make_clusters loc s n_clusters k in
-    let low, high = lh in
+    let low, high = get_low cases 0, get_high cases (Array.length cases - 1) in
     c_test (Ctx.make ~low ~high arg) clusters
 
   let abstract_shared actions =
@@ -1071,14 +1071,14 @@ let rec pkey chan  = function
     !handlers,actions
 
   (* Standard entry point. *)
-  let zyva loc lh arg cases actions =
+  let zyva loc arg cases actions =
     assert (Array.length cases > 0) ;
     let actions = actions.act_get_shared () in
     let hs,actions = abstract_shared actions in
-    hs (do_zyva loc lh arg cases actions)
+    hs (do_zyva loc arg cases actions)
 
   (* Generate code using test sequences only, not Arg.make_switch *)
-  and test_sequence arg cases actions =
+  and test_sequence ?(low=min_int) ?(high=max_int) arg cases actions =
     assert (Array.length cases > 0) ;
     let actions = actions.act_get_shared () in
     let hs,actions = abstract_shared actions in
@@ -1093,6 +1093,6 @@ let rec pkey chan  = function
   pcases stderr cases ;
   prerr_endline "" ;
 *)
-    hs (c_test (Ctx.make_small arg) s)
+    hs (c_test (Ctx.make ~low ~high arg) s)
 
 end

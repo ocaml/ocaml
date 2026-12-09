@@ -146,14 +146,14 @@ module Make :
 (* Standard entry point, sharing is tracked *)
       val zyva :
           Arg.loc ->
-          (int * int) ->
            Arg.arg ->
            (int * int * int) array ->
            (Arg.act, _) t_store ->
            Arg.act
 
 (* Output test sequence, sharing tracked *)
-     val test_sequence :
+      val test_sequence :
+           ?low:int -> ?high:int ->
            Arg.arg ->
            (int * int * int) array ->
            (Arg.act, _) t_store ->

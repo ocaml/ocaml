@@ -1721,7 +1721,6 @@ let transl_int_switch dbg arg low high cases default = match cases with
       (fun a ->
         SwitcherBlocks.zyva
           dbg
-          (low,high)
           a
           (Array.of_list inters) store)
 
@@ -1756,7 +1755,6 @@ let transl_switch_clambda loc arg index cases =
         (fun a ->
            SwitcherBlocks.zyva
              loc
-             (0,n_index-1)
              a
              (Array.of_list inters) store)
 

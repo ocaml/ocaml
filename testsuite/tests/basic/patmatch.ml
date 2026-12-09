@@ -1878,3 +1878,14 @@ module MPR7761 = struct
     let () = printf "PR#7661-E=Ok\n%!"
   end
 end
+
+(** Overflow on shifting: #15443 *)
+
+let () =
+  let r =
+    match Sys.opaque_identity max_int with
+    -12 | -4 | 6 | 15 -> 0
+    | -8 -> 1
+    | _ -> 2
+  in
+  Printf.printf "PR#15443: large input, %s\n%!" (if r=2 then "OK" else "FAIL")

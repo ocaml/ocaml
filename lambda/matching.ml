@@ -2828,16 +2828,6 @@ let reintroduce_fail sw =
 module Switcher = Switch.Make (SArg)
 open Switch
 
-let rec last def = function
-  | [] -> def
-  | [ (x, _) ] -> x
-  | _ :: rem -> last def rem
-
-let get_edges ~low ~high l =
-  match l with
-  | [] -> (low, high)
-  | (x, _) :: _ -> (x, last high l)
-
 (** [as_interval_canfail fail ~low ~high] takes a sorted list of
     (integer key, action) pairs, for example
       0 -> act0
@@ -2983,14 +2973,13 @@ let sort_int_lambda_list l =
 
 let as_interval fail ?(low = min_int) ?(high = max_int) l =
   let l = sort_int_lambda_list l in
-  ( get_edges ~low ~high l,
-    match fail with
-    | None -> as_interval_nofail l
-    | Some act -> as_interval_canfail act ~low ~high l )
+  match fail with
+  | None -> as_interval_nofail l
+  | Some act -> as_interval_canfail act ~low ~high l
 
 let call_switcher loc fail arg ?low ?high int_lambda_list =
-  let edges, (cases, actions) = as_interval fail ?low ?high int_lambda_list in
-  Switcher.zyva loc edges arg cases actions
+  let cases, actions = as_interval fail ?low ?high int_lambda_list in
+  Switcher.zyva loc arg cases actions
 
 let rec list_as_pat = function
   | [] -> fatal_error "Matching.list_as_pat"
@@ -3441,7 +3430,7 @@ let combine_constructor loc arg pat_env cstr partial ctx def actions =
     combine_regular_constructor loc arg cstr partial ctx def actions
 
 let make_test_sequence_variant_constant fail arg int_lambda_list =
-  let _, (cases, actions) = as_interval fail int_lambda_list in
+  let cases, actions = as_interval fail int_lambda_list in
   Switcher.test_sequence arg cases actions
 
 let call_switcher_variant_constant loc fail arg int_lambda_list =
