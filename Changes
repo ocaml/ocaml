@@ -287,6 +287,9 @@ Working version
   preempted, and the child could hang at exit with OCAMLRUNPARAM=c.
   (Koushik, report and review by KC Sivaramakrishnan)
 
+- #15444, #15448: Fix overflow checks on array-related peehole optimisations
+  (Vincent Laviron, report by Sacha-Élie Ayoun, review by Pierre Chambart)
+
 OCaml 5.6.0
 -----------
 
