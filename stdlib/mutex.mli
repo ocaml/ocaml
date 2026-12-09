@@ -50,7 +50,7 @@ val try_lock : t -> bool
    in that case. If the mutex is unlocked, lock it and
    return [true]. *)
 
-val unlock : t -> unit
+external unlock : t -> unit = "caml_ml_mutex_unlock"
 (** Unlock the given mutex. Other threads suspended trying to lock
    the mutex will restart.  The mutex must have been previously locked
    by the thread that calls {!Mutex.unlock}.
