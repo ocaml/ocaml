@@ -1,4 +1,6 @@
-(* TEST *)
+(* TEST
+   arch64;
+*)
 
 (* Bug report from #15444: constant match turned into array load *)
 let () =
