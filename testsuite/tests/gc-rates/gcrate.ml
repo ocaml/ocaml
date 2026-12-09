@@ -326,13 +326,17 @@ let find_sub line sub =
 type work =
   { mutable slices : int;
     mutable sweep : int;
+    mutable idle : int;
     mutable mark : int;
-    mutable blocks : int
+    mutable blocks : int;
+    mutable ephe_mark : int;
+    mutable ephe_sweep : int;
   }
 
 let parse_gclog path =
   let w =
-    { slices = 0; sweep = 0; mark = 0; blocks = 0 }
+    { slices = 0; sweep = 0; idle = 0; mark = 0; blocks = 0;
+      ephe_mark = 0; ephe_sweep = 0 }
   in
   let ic = open_in path in
   (try
@@ -347,12 +351,16 @@ let parse_gclog path =
            let rest = String.sub line (j + 1) (String.length line - j - 1) in
            (try
               Scanf.sscanf rest
-                " %d sweep, %d mark (%d blocks)"
-                (fun s m b ->
+                " %d sweep, %d idle, %d mark (%d blocks), \
+                 %d ephe_mark, %d ephe_sweep"
+                (fun s i m b em es ->
                   w.slices <- w.slices + 1;
                   w.sweep <- w.sweep + s;
+                  w.idle <- w.idle + i;
                   w.mark <- w.mark + m;
-                  w.blocks <- w.blocks + b)
+                  w.blocks <- w.blocks + b;
+                  w.ephe_mark <- w.ephe_mark + em;
+                  w.ephe_sweep <- w.ephe_sweep + es)
             with Scanf.Scan_failure _ | Failure _ | End_of_file -> ()))
      done
    with End_of_file -> close_in ic);
@@ -521,6 +529,28 @@ let check name ok detail =
   if ok then Printf.printf "%s: ok\n" name
   else Printf.printf "%s: FAIL (%s)\n" name detail
 
+
+(* churn: allocate and mutate as a real program would do *)
+
+let churn rng slots recs sink =
+  (* replace one slot: ~slot_words of allocation that survives *)
+  let i = Random.State.int rng nslots in
+  let s = build_slot rng slot_words in
+  slots.(i) <- s;
+  recs.(i) <- first_record s 0;
+  (* ~4x that in short-lived garbage *)
+  for _ = 1 to 4 do
+    sink := checksum (build_slot rng slot_words) 0 !sink
+  done;
+  (* mutation traffic on old records *)
+  for _ = 1 to 8 do
+    match recs.(Random.State.int rng nslots) with
+    | None -> ()
+    | Some r ->
+      r.hits <- r.hits + 1;
+      r.score <- r.score +. 0.5
+  done
+
 (* ---------------- main ---------------- *)
 
 let () =
@@ -546,8 +576,18 @@ let () =
   done;
   if manual then
     Printf.printf "# build done in %.1f s\n%!" (Unix.gettimeofday () -. t0);
-  Gc.full_major ();
-  Gc.full_major ();
+
+  (* Churn for a few GC cycles to get close to steady state. *)
+  let st = Gc.quick_stat () in
+  let cycles_to_steady = 2 in
+  if manual then
+    Printf.printf "# churning for %d major cycles to get to steady state\n%!"
+      cycles_to_steady;
+  while (Gc.quick_stat()).major_collections
+        < st.major_collections + cycles_to_steady do
+    churn rng slots recs (ref 0);
+  done;
+
   let stat0 = Gc.quick_stat () in
   redirect_stderr_to log_path;
   poll ();
@@ -565,23 +605,7 @@ let () =
   (try
      while true do
        incr iters;
-       (* replace one slot: ~slot_words of allocation that survives *)
-       let i = Random.State.int rng nslots in
-       let s = build_slot rng slot_words in
-       slots.(i) <- s;
-       recs.(i) <- first_record s 0;
-       (* ~4x that in short-lived garbage *)
-       for _ = 1 to 4 do
-         sink := checksum (build_slot rng slot_words) 0 !sink
-       done;
-       (* mutation traffic on old records *)
-       for _ = 1 to 8 do
-         match recs.(Random.State.int rng nslots) with
-         | None -> ()
-         | Some r ->
-           r.hits <- r.hits + 1;
-           r.score <- r.score +. 0.5
-       done;
+       churn rng slots recs sink;
        if !iters land 31 = 0 then poll ();
        if !iters land 255 = 0 then begin
          let now = Unix.gettimeofday () in
@@ -606,7 +630,10 @@ let () =
   restore_stderr ();
   let w = parse_gclog log_path in
   let sweep_spans, sweep_ns = span RE.EV_MAJOR_SWEEP in
+  let idle_spans, idle_ns = span RE.EV_MAJOR_IDLE in
   let mark_spans, mark_ns = span RE.EV_MAJOR_MARK in
+  let ephe_mark_spans, ephe_mark_ns = span RE.EV_MAJOR_EPHE_MARK in
+  let ephe_sweep_spans, ephe_sweep_ns = span RE.EV_MAJOR_EPHE_SWEEP in
   let minor_spans, minor_ns = span RE.EV_MINOR in
   let minor_allocated =
     int_of_float (stat1.minor_words -. stat0.minor_words) in
@@ -665,7 +692,10 @@ let () =
     let gib_s words ns = rate words ns *. 8. /. (1024. *. 1024. *. 1024.) in
     Printf.printf "\nsummary:\n";
     Printf.printf "  sweep      %7.2f GiB/s\n" (gib_s w.sweep sweep_ns);
-    Printf.printf "  mark       %7.2f GiB/s\n" (gib_s w.mark mark_ns);
+    Printf.printf "  idle       %7.2f GiB/s\n" (gib_s w.idle idle_ns);
+    Printf.printf "  mark       %7.2f GiB/s\n" (gib_s (w.mark + w.ephe_mark)
+                                                      (mark_ns + ephe_mark_ns));
+    Printf.printf "  ephe       %7.2f GiB/s\n" (gib_s w.sweep ephe_sweep_ns);
     Printf.printf
       "  compaction %7.2f GiB/s (steady: %.2f GiB heap compacted in \
        %.3f s)\n"

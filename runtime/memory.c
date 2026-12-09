@@ -356,7 +356,13 @@ CAMLexport CAMLweakdef void caml_modify (volatile value *fp, value val)
   atomic_store_release(&Op_atomic_val((value)fp)[0], val);
 }
 
-/* Dependent memory is all memory blocks allocated out of the heap
+/*
+   NOTE: this API is obsolete; custom block allocation does the right
+   thing, which is to call Caml_update_major_alloc_off_heap, but only when
+   the block that holds the off-heap memory goes into the major heap
+   (by promotion or direct allocation).
+
+   Dependent memory is all memory blocks allocated out of the heap
    that depend on the GC (and finalizers) for deallocation.
    For the GC to take dependent memory into account when computing
    its automatic speed setting,
@@ -364,12 +370,6 @@ CAMLexport CAMLweakdef void caml_modify (volatile value *fp, value val)
    dependent memory, and [caml_free_dependent_memory] when you
    free it.  In both cases, you pass as argument the size (in bytes)
    of the block being allocated or freed.
-
-   Note: this API is obsolete; custom block allocation does the right
-   thing, which is to call
-   Caml_update_major_allocated_words with kind=off_heap, but only when
-   the block that holds the off-heap memory goes into the major heap
-   (by promotion or direct allocation).
 */
 CAMLexport void caml_alloc_dependent_memory (mlsize_t nbytes)
 {
@@ -388,7 +388,11 @@ CAMLexport void caml_free_dependent_memory (mlsize_t nbytes)
 CAMLexport void caml_adjust_gc_speed (mlsize_t res, mlsize_t max)
 {
   caml_domain_state *d = Caml_state;
-  Caml_update_major_allocated_words(off_heap, d, res / sizeof(value), 1);
+  Caml_update_major_alloc_off_heap(d, res / sizeof(value), 1);
+  if (d->allocated_awu_direct > d->minor_heap_wsz / 5) {
+    CAML_EV_COUNTER (EV_C_REQUEST_MAJOR_ADJUST_GC_SPEED, 1);
+    caml_request_major_slice(1);
+  }
 }
 
 /* This function is used to trigger the minor GC whenever the amount of
@@ -588,11 +592,8 @@ Caml_inline value alloc_shr(mlsize_t wosize, tag_t tag, reserved_t reserved,
       return (value)NULL;
   }
 
-  Caml_update_major_allocated_words(
-    on_heap, dom_st, Whsize_wosize(wosize), 1 /* direct */);
-  if (dom_st->allocated_words_direct->on_heap
-      + dom_st->allocated_words_direct->off_heap
-      > dom_st->minor_heap_wsz / 5) {
+  Caml_update_major_alloc_on_heap(dom_st, Whsize_wosize(wosize), 1/* direct */);
+  if (dom_st->allocated_awu_direct > dom_st->minor_heap_wsz / 5) {
     CAML_EV_COUNTER (EV_C_REQUEST_MAJOR_ALLOC_SHR, 1);
     caml_request_major_slice(1);
   }

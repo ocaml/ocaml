@@ -689,7 +689,7 @@ static void orph_ephe_list_verify_status (int status)
 }
 #endif
 
-static void commit_major_slice_work(intnat);
+static void commit_major_slice_work (intnat);
 
 void caml_orphan_ephemerons (caml_domain_state* domain_state)
 {
@@ -874,47 +874,43 @@ static void adopt_orphaned_work (void)
  * Pacing
  ***********************************************************************/
 
-/* These counters keep track of how many words were allocated and
-   how many of these allocations have been compensated by GC work.
-   `alloc_counter` increases when we allocate: the number of words allocated
-   is added to this counter.
-   `work_counter` increases when the GC has done some work.
+/* These counters keep track of "allocation work units" (awu).
+   One word allocated on-heap is one awu, one word allocated off-heap is
+   slightly less because it causes less GC work (because it is never swept).
+   The ratio is `k` (see `pp_k` below).
+
+   `alloc_counter_awu` is how many awu were allocated by the program,
+   and `work_counter_awu` is how many awu allocations were compensated by
+   GC work.
+
    The difference between the two is how much the GC is lagging behind
    (or in advance of) allocations.
-   These counters can wrap around (see function `diffmod`) as long as they
-   don't get too far apart.
+   These counters can be renormalized in the stop-the-world sections of
+   the major GC to avoid soft overflow.
 */
-typedef struct {
-  atomic_uintnat on_heap;
-  atomic_uintnat off_heap;
-} atomic_alloc_counter;
-static atomic_alloc_counter alloc_counter;
-static atomic_alloc_counter work_counter;
+static atomic_double alloc_counter_awu;
+static atomic_double work_counter_awu;
 
-/* Total work done by the latest sweep phase, in units of allocations.
+/* Total work done by the latest sweep phase, in awu.
    Not atomic because it is only accessed in stw.
    This is used to set the idle phase length when restarting after a
    synchronous major GC.
 */
-static uintnat latest_sweep_allocs;
+static double latest_sweep_awu;
 
 /* Small-memory mode: at the end of sweeping, we will not switch to
    Phase_mark_and_sweep_main (and thus will stay in idle mode) until
-   work_counter.on_heap+work_counter.off_heap has reached this value. */
-static atomic_uintnat work_counter_min_before_mark;
+   work_counter_awu has reached this value. */
+static double work_counter_min_before_mark;
 
 /* Numbering the pacing phases */
 typedef enum pacing_phase { pp_sweep = 0, pp_mark, pp_ephe } pacing_phase;
 #define PP_NUM_PHASES 3
 
-/* Circular buffer that holds the gc-work-done-in-advance and the
-   alloc-counters-at-start-of-phase for the current pacing phase
-   and the previous 2 pacing phases.
+/* Circular buffer that holds the alloc-counter-at-start-of-phase
+   for the current pacing phase and the previous 2 pacing phases.
 */
-static struct {
-  atomic_double advance_work;
-  caml_alloc_counter alloc_at_phase_start;
-} pacing_ring [PP_NUM_PHASES];
+static double alloc_awu_at_phase_start[PP_NUM_PHASES];
 
 static inline pacing_phase pp_next (pacing_phase p)
 {
@@ -934,14 +930,48 @@ static inline pacing_phase pp_phase (void)
 
 static void advance_pacing_ring (pacing_phase p)
 {
-  /* Make alloc_counter catch up if it is too much behind. */
-  caml_alloc_counter *c = &pacing_ring[p].alloc_at_phase_start;
-  if (c->on_heap > work_counter.on_heap) work_counter.on_heap = c->on_heap;
-  if (c->off_heap > work_counter.off_heap) work_counter.off_heap = c->off_heap;
+  /* Make work_counter_awu catch up if it is still behind the last cycle's
+     alloc_counter_awu. */
+  if (alloc_awu_at_phase_start[p] > work_counter_awu){
+    caml_gc_log("work counter %.2f < last cycle's allocs %.2f; catching up",
+                work_counter_awu, alloc_awu_at_phase_start[p]);
+    work_counter_awu = alloc_awu_at_phase_start[p];
+  }
 
   /* update pacing ring */
-  pacing_ring[p].advance_work = 0;
-  Caml_ac_assign(*c, alloc_counter);
+  alloc_awu_at_phase_start[p] = alloc_counter_awu;
+}
+
+/* If needed, shift all the alloc/work counters by 1e12 toward 0 to
+   avoid soft overflow of the counters. This function must only be
+   called when the world is stopped.
+*/
+static void renormalize_counters_from_stw_single (void)
+{
+  double shift = 1e12;
+  if (alloc_awu_at_phase_start[pp_sweep] > shift
+      && alloc_awu_at_phase_start[pp_mark] > shift
+      && alloc_awu_at_phase_start[pp_ephe] > shift
+      && work_counter_awu > shift
+      && alloc_counter_awu > shift
+      && work_counter_min_before_mark > shift){
+    CAML_EV_COUNTER(EV_C_MAJOR_RENORMALIZE_COUNTERS, 1);
+    alloc_awu_at_phase_start[pp_sweep] -= shift;
+    alloc_awu_at_phase_start[pp_mark] -= shift;
+    alloc_awu_at_phase_start[pp_ephe] -= shift;
+    work_counter_awu -= shift;
+    alloc_counter_awu -= shift;
+    work_counter_min_before_mark -= shift;
+    caml_gc_log("renormalize counters; new values: "
+                "%.2f start[sweep]; %.2f start[mark]; %.2f start[ephe]; "
+                "%.2f work; %.2f alloc; %.2f min-before-mark",
+                alloc_awu_at_phase_start[pp_sweep],
+                alloc_awu_at_phase_start[pp_mark],
+                alloc_awu_at_phase_start[pp_ephe],
+                work_counter_awu,
+                alloc_counter_awu,
+                work_counter_min_before_mark);
+  }
 }
 
 /* TODO find the right value for sigma. */
@@ -955,13 +985,13 @@ static caml_plat_mutex pp_lock = CAML_PLAT_MUTEX_INITIALIZER;
 
   /* Variables derived from the settings.
      See https://github.com/damiendoligez/gc-pacing with the following key:
-     ' -> 1
      s -> pp_c[pp_sweep]
      m -> pp_c[pp_mark]
      w -> pp_c[pp_ephe]
   */
   static double pp_beta, pp_beta2, pp_gamma;
-  static double pp_c[PP_NUM_PHASES], pp_c1[PP_NUM_PHASES];
+  static double pp_k;
+  static double pp_c[PP_NUM_PHASES];
 
 /* end mutex */
 atomic_uintnat caml_small_heap_limit = Small_heap_limit_def;
@@ -991,32 +1021,23 @@ void caml_set_pacing_params (caml_gc_pacing_params p)
   pp_c[pp_mark] = m;
   pp_c[pp_ephe] = 2 * s / pp_gamma;
 
-  double s1 = (2 * pp_sigma + 1) / pp_beta;
-  pp_c1[pp_sweep] = s1;
-  pp_c1[pp_mark] = s1 / pp_sigma;
-  pp_c1[pp_ephe] = 2 * s1 / pp_gamma;
+  pp_k = (2 * pp_sigma + 1) / (pp_beta + 2 * pp_sigma + 1);
 
   caml_plat_unlock (&pp_lock);
   caml_gc_log("set GC pacing params: %"CAML_PRIuNAT" percent_free; %"
-              CAML_PRIuNAT" ephe_percent_free; %g beta; %g beta''; %g gamma; "
-              "%g s; %g m; %g w; %g s'; %g m'; %g w'",
+              CAML_PRIuNAT" ephe_percent_free; %f beta; %f beta''; %f gamma; "
+              "%f s; %f m; %f w; %f k",
               pp.percent_free, pp.ephe_percent_free, pp_beta, pp_beta2,
               pp_gamma, pp_c[pp_sweep], pp_c[pp_mark], pp_c[pp_ephe],
-              pp_c1[pp_sweep], pp_c1[pp_mark], pp_c1[pp_ephe]);
+              pp_k);
+}
+
+double caml_gc_off_on_ratio(void)
+{
+  return pp_k;
 }
 
 /***********************************************************************/
-
-/* max and min functions */
-
-static inline intnat max2 (intnat a, intnat b)
-{
-  if (a > b){
-    return a;
-  }else{
-    return b;
-  }
-}
 
 static inline intnat min2 (intnat a, intnat b)
 {
@@ -1027,48 +1048,49 @@ static inline intnat min2 (intnat a, intnat b)
   }
 }
 
-/* Take two natural numbers n1 and n2 and let N = 2^{64}.
-   Assume that n1 and n2 are not too far apart (less than N/2).
-   Given unsigned numbers x1 = n1 modulo N and x2 = n2 modulo N, return
-   the (signed) difference between n1 and n2.
-*/
-static inline intnat diffmod (uintnat x1, uintnat x2)
-{
-  return (intnat) (x1 - x2);
-}
-
 /* Initialize the counters for GC pacing.
    This is for use in caml_init_gc, when everything is still single-threaded.
 */
 void caml_init_major_pacing (void)
 {
-  Caml_ac_clear (alloc_counter);
-  Caml_ac_clear (work_counter);
-  caml_gc_log ("work_counter: initialize to 0/0/0");
-  latest_sweep_allocs = 0;
+  alloc_counter_awu = 0;
+  work_counter_awu = 0;
+  caml_gc_log ("alloc_counter_awu and work_counter_awu: initialize to 0");
+  latest_sweep_awu = 0;
   work_counter_min_before_mark = caml_small_heap_limit;
   for (int i = 0; i < PP_NUM_PHASES; i++){
-    pacing_ring[i].advance_work = 0;
-    Caml_ac_clear (pacing_ring[i].alloc_at_phase_start);
+    alloc_awu_at_phase_start[i] = 0;
   }
 }
 
-/* Reset the Idle phase target (work_counter_min_before_mark) after
- * a synchronous major GC.
+/* Reset the counters and the Idle phase target
+ * (work_counter_min_before_mark) after a synchronous major GC.
  * add_overhead is true if the latest collection was fully synchronous
  * (with caml_gc_full_major) and thus the sweep phase counted only the
  * live data (with no floating garbage).
  */
 
-void caml_reset_major_pacing(bool add_overhead)
+void caml_reset_major_pacing (bool add_overhead)
 {
-  uintnat virtual_sweep_work = latest_sweep_allocs;
-  uintnat w = work_counter.on_heap + work_counter.off_heap;
+  double virtual_sweep_work = latest_sweep_awu;
+
+  /* Discount all the work done by the synchronous collection. */
+  work_counter_awu = alloc_counter_awu;
+
+  /* Compute the new Idle phase target. */
   if (add_overhead){
-    virtual_sweep_work = (uintnat) (virtual_sweep_work * (1 + pp_beta));
+    virtual_sweep_work = virtual_sweep_work * (1 + pp_beta);
   }
   work_counter_min_before_mark =
-    w + max2 (virtual_sweep_work, caml_small_heap_limit);
+    work_counter_awu + fmax(virtual_sweep_work, (double) caml_small_heap_limit);
+}
+
+static double atomic_fetch_add_double (atomic_double *dest, double incr)
+{
+  double v = *dest;
+  while (!atomic_compare_exchange_weak(dest, &v, v + incr))
+    ;
+  return v;
 }
 
 /* The [log_events] parameter is used to disable writing to the ring
@@ -1076,56 +1098,47 @@ void caml_reset_major_pacing(bool add_overhead)
    an opportunistic GC slice.
  */
 static void
-update_major_slice_work(intnat howmuch,
-                        bool log_events /* log events to the ring? */)
+update_major_slice_work (intnat howmuch,
+                         bool log_events /* log events to the ring? */)
 {
-  caml_alloc_counter my_alloc_count;
-  caml_alloc_counter my_alloc_direct_count;
-  caml_alloc_counter my_alloc_suspended_count, my_alloc_resumed_count;
+  uintnat my_alloc_on, my_alloc_off;
+  double my_alloc_direct_awu, my_alloc_suspended_awu, my_alloc_resumed_awu;
   caml_domain_state *d = Caml_state;
 
   /* Get the allocation counters since the last slice ... */
-  my_alloc_count = *d->allocated_words;
-  my_alloc_direct_count = *d->allocated_words_direct;
-  my_alloc_suspended_count = *d->allocated_words_suspended;
-  my_alloc_resumed_count = *d->allocated_words_resumed;
+  my_alloc_on = d->allocated_words_on_heap;
+  my_alloc_off = d->allocated_words_off_heap;
+  my_alloc_direct_awu = d->allocated_awu_direct;
+  my_alloc_suspended_awu = d->allocated_awu_suspended;
+  my_alloc_resumed_awu = d->allocated_awu_resumed;
 
   /* ... and clear them. */
-  Caml_ac_clear (*d->allocated_words);
-  Caml_ac_clear (*d->allocated_words_direct);
-  Caml_ac_clear (*d->allocated_words_suspended);
-  Caml_ac_clear (*d->allocated_words_resumed);
+  d->allocated_words_on_heap = 0;
+  d->allocated_words_off_heap = 0;
+  d->allocated_awu_direct = 0;
+  d->allocated_awu_suspended = 0;
+  d->allocated_awu_resumed = 0;
 
-  /* Transfer the domain-local allocation counters to the global counters,
+  double my_alloc_awu = my_alloc_on + pp_k * my_alloc_off;
+
+  /* Transfer the domain-local allocation counter to the global counter,
      offset by the suspended/resumed counts. */
-  atomic_fetch_add (&alloc_counter.on_heap,
-    my_alloc_count.on_heap - my_alloc_suspended_count.on_heap
-                           + my_alloc_resumed_count.on_heap);
-  atomic_fetch_add (&alloc_counter.off_heap,
-    my_alloc_count.off_heap - my_alloc_suspended_count.off_heap
-                            + my_alloc_resumed_count.off_heap);
+  (void) atomic_fetch_add_double(&alloc_counter_awu,
+                                 my_alloc_awu - my_alloc_suspended_awu
+                                 + my_alloc_resumed_awu);
 
   /* Update the domain's statistics and suspended-count difference. */
-  d->stat_major_words += my_alloc_count.on_heap;
-  Caml_ac_op (*d->current_ramp_up_allocated_words_diff,
-              *d->current_ramp_up_allocated_words_diff, +,
-              my_alloc_suspended_count);
+  d->stat_major_words += my_alloc_on;
+  d->current_ramp_up_allocated_awu_diff =
+    d->current_ramp_up_allocated_awu_diff + my_alloc_suspended_awu;
 
-  CAML_GC_MESSAGE(SLICESIZE, "allocated_words = %" CAML_PRIuNAT "/%"
-                  CAML_PRIuNAT "\n",
-                  my_alloc_count.on_heap, my_alloc_count.off_heap);
-  CAML_GC_MESSAGE(SLICESIZE, "allocated_words_direct = %"
-                  CAML_PRIuNAT "/%" CAML_PRIuNAT "\n",
-                  my_alloc_direct_count.on_heap,
-                  my_alloc_direct_count.off_heap);
-  CAML_GC_MESSAGE(SLICESIZE, "allocated_words_suspended = %"
-                  CAML_PRIuNAT "/%" CAML_PRIuNAT "\n",
-                  my_alloc_suspended_count.on_heap,
-                  my_alloc_suspended_count.off_heap);
-  CAML_GC_MESSAGE(SLICESIZE, "allocated_words_resumed = %"
-                  CAML_PRIuNAT "/%" CAML_PRIuNAT "\n",
-                  my_alloc_resumed_count.on_heap,
-                  my_alloc_resumed_count.off_heap);
+  CAML_GC_MESSAGE(SLICESIZE, "allocated_awu = %.2f\n", my_alloc_awu);
+  CAML_GC_MESSAGE(SLICESIZE, "allocated_awu_direct = %.2f\n",
+                  my_alloc_direct_awu);
+  CAML_GC_MESSAGE(SLICESIZE, "allocated_awu_suspended = %.2f\n",
+                  my_alloc_suspended_awu);
+  CAML_GC_MESSAGE(SLICESIZE, "allocated_awu_resumed = %.2f\n",
+                  my_alloc_resumed_awu);
 
   /* Update counters with work done in advance and work done between slices
      before computing the work to do for this slice. */
@@ -1133,59 +1146,52 @@ update_major_slice_work(intnat howmuch,
 
   if (howmuch == AUTO_TRIGGERED_MAJOR_SLICE ||
       howmuch == GC_CALCULATE_MAJOR_SLICE) {
-    Caml_ac_assign(*d->slice_target, alloc_counter);
-    d->slice_budget = 0;
+    d->slice_target_awu = alloc_counter_awu;
+    d->slice_budget_awu = 0;
   }else{
     /* forced or opportunistic GC slice with explicit quantity */
-    /* slice_target is already reached */
-    Caml_ac_assign(*d->slice_target, work_counter);
-    d->slice_budget = howmuch;
+    d->slice_target_awu = work_counter_awu; /* already reached */
+    d->slice_budget_awu = howmuch;
   }
 
   caml_gc_log("Updated major work: [%c] "
-              " %" CAML_PRIuNAT "/%" CAML_PRIuNAT " allocated, "
-              " %" CAML_PRIuNAT "/%" CAML_PRIuNAT " allocated (direct), "
-              " %" CAML_PRIuNAT "/%" CAML_PRIuNAT " allocated (suspended), "
-              " %" CAML_PRIuNAT "/%" CAML_PRIuNAT " allocated (resumed), "
-              " %" CAML_PRIuNAT "/%" CAML_PRIuNAT " alloc counter, "
-              " %" CAML_PRIuNAT "/%" CAML_PRIuNAT " work counter, "
-              " %" CAML_PRIuNAT "/%" CAML_PRIuNAT " slice target, "
-              " %" CAML_PRIdNAT " slice budget",
+              "%"CAML_PRIuNAT" allocated on-heap, "
+              "%"CAML_PRIuNAT" allocated off-heap, "
+              "%.2f allocated awu, "
+              "%.2f allocated (direct), "
+              "%.2f allocated (suspended), "
+              "%.2f allocated (resumed), "
+              "%.2f alloc counter, "
+              "%.2f work counter, "
+              "%.2f slice target, "
+              "%.2f slice budget",
               caml_gc_phase_char(),
-              my_alloc_count.on_heap, my_alloc_count.off_heap,
-              my_alloc_direct_count.on_heap, my_alloc_direct_count.off_heap,
-              my_alloc_suspended_count.on_heap,
-              my_alloc_suspended_count.off_heap,
-              my_alloc_resumed_count.on_heap, my_alloc_resumed_count.off_heap,
-              alloc_counter.on_heap, alloc_counter.off_heap,
-              work_counter.on_heap, work_counter.off_heap,
-              d->slice_target->on_heap, d->slice_target->off_heap,
-              d->slice_budget
-              );
-
+              my_alloc_on,
+              my_alloc_off,
+              my_alloc_awu,
+              my_alloc_direct_awu,
+              my_alloc_suspended_awu,
+              my_alloc_resumed_awu,
+              alloc_counter_awu,
+              work_counter_awu,
+              d->slice_target_awu,
+              d->slice_budget_awu
+             );
   if (log_events) {
-    CAML_EV_COUNTER(EV_C_MAJOR_ALLOCATED_ON_HEAP, my_alloc_count.on_heap);
-    CAML_EV_COUNTER(EV_C_MAJOR_ALLOCATED_OFF_HEAP, my_alloc_count.off_heap);
-    CAML_EV_COUNTER(EV_C_MAJOR_ALLOCATED_DIRECT_ON_HEAP,
-                    my_alloc_direct_count.on_heap);
-    CAML_EV_COUNTER(EV_C_MAJOR_ALLOCATED_DIRECT_OFF_HEAP,
-                    my_alloc_direct_count.off_heap);
-    CAML_EV_COUNTER(EV_C_MAJOR_ALLOCATED_SUSPENDED_ON_HEAP,
-                    my_alloc_suspended_count.on_heap);
-    CAML_EV_COUNTER(EV_C_MAJOR_ALLOCATED_SUSPENDED_OFF_HEAP,
-                    my_alloc_suspended_count.off_heap);
-    CAML_EV_COUNTER(EV_C_MAJOR_ALLOCATED_RESUMED_ON_HEAP,
-                    my_alloc_resumed_count.on_heap);
-    CAML_EV_COUNTER(EV_C_MAJOR_ALLOCATED_RESUMED_OFF_HEAP,
-                    my_alloc_resumed_count.off_heap);
-    CAML_EV_COUNTER(EV_C_MAJOR_ALLOC_ON_HEAP, alloc_counter.on_heap);
-    CAML_EV_COUNTER(EV_C_MAJOR_ALLOC_OFF_HEAP, alloc_counter.off_heap);
-    CAML_EV_COUNTER(EV_C_MAJOR_WORK_ON_HEAP, work_counter.on_heap);
-    CAML_EV_COUNTER(EV_C_MAJOR_WORK_OFF_HEAP, work_counter.off_heap);
-    CAML_EV_COUNTER(EV_C_MAJOR_SLICE_TARGET_ON_HEAP, d->slice_target->on_heap);
-    CAML_EV_COUNTER(EV_C_MAJOR_SLICE_TARGET_OFF_HEAP,
-                    d->slice_target->off_heap);
-    CAML_EV_COUNTER(EV_C_MAJOR_SLICE_BUDGET, d->slice_budget);
+    CAML_EV_COUNTER(EV_C_MAJOR_HEAP_WORDS,
+                    Wsize_bsize(caml_heap_size(d->shared_heap)));
+    CAML_EV_COUNTER(EV_C_MAJOR_ALLOCATED_WORDS_ON_HEAP, my_alloc_on);
+    CAML_EV_COUNTER(EV_C_MAJOR_ALLOCATED_WORDS_OFF_HEAP, my_alloc_off);
+    CAML_EV_COUNTER(EV_C_MAJOR_DIRECT_ALLOCATED_AWU,
+                    my_alloc_direct_awu);
+    CAML_EV_COUNTER(EV_C_MAJOR_SUSPENDED_AWU,
+                    my_alloc_suspended_awu);
+    CAML_EV_COUNTER(EV_C_MAJOR_RESUMED_AWU,
+                    my_alloc_resumed_awu);
+    CAML_EV_COUNTER(EV_C_MAJOR_ALLOC_AWU, alloc_counter_awu);
+    CAML_EV_COUNTER(EV_C_MAJOR_WORK_AWU, work_counter_awu);
+    CAML_EV_COUNTER(EV_C_MAJOR_SLICE_TARGET_AWU, d->slice_target_awu);
+    CAML_EV_COUNTER(EV_C_MAJOR_SLICE_BUDGET_AWU, d->slice_budget_awu);
   }
 }
 
@@ -1197,134 +1203,85 @@ typedef enum {
   Slice_opportunistic
 } collection_slice_mode;
 
-static inline double translate (pacing_phase ph, intnat on, intnat off)
+/* TODO remove these functions and inline uses ?? */
+static inline double translate (pacing_phase ph, double awu)
 {
-  return pp_c[ph] * on + pp_c1[ph] * off;
+  return awu * pp_c[ph];
+}
+
+/* Translate back from GC work amount to allocation units. */
+static inline double translate_back (pacing_phase ph, intnat gwu)
+{
+  return gwu / pp_c[ph];
 }
 
 static intnat get_major_slice_work(collection_slice_mode mode){
   if (mode == Slice_interruptible && caml_incoming_interrupts_queued())
     return 0;
 
-  /* calculate how much work remains to do for this slice */
-
-  /* first alloc-driven bugdet */
+  /* Calculate how much work remains to do for this slice. */
 
   caml_domain_state *d = Caml_state;
   pacing_phase ph = pp_phase ();
+  double awu_budget;
+  intnat gwu_budget;
+  double wc = work_counter_awu;
 
-  intnat d_on =
-    max2(0, diffmod (d->slice_target->on_heap, work_counter.on_heap));
-  intnat d_off =
-    max2(0, diffmod (d->slice_target->off_heap, work_counter.off_heap));
+  if (d->slice_budget_awu > 0){
+    awu_budget = d->slice_budget_awu;
+  }else{
+    awu_budget = d->slice_target_awu - wc;
+  }
 
   /* It is very important to be rounding up here, otherwise the slice
      will stop just short of spending the bugdet and then loop for
      a long time on the remainder. */
-  intnat budget = (intnat) ceil(translate(ph, d_on, d_off));
+  gwu_budget = (intnat) ceil(translate(ph, awu_budget));
 
-  /* The slice budget is the max of the alloc-driven budget and
-     the explicit budget (d->slice_budget), and we return only one chunk
-     of that amount. */
-
-  intnat chunk_budget = min2(max2(budget, d->slice_budget), Chunk_size);
+  /* We do one (at most) one chunk at a time. */
+  intnat chunk_budget = min2(gwu_budget, Chunk_size);
 
   CAML_GC_MESSAGE(SLICESIZE,
-                  "compute slice budget: %"CAML_PRIdNAT" alloc-driven; %"
-                  CAML_PRIdNAT" explicit; %"CAML_PRIdNAT" chunk;"
-                  " %"CAML_PRIdNAT" on-heap; %"CAML_PRIdNAT" off-heap;"
+                  "compute slice budget: %"CAML_PRIdNAT" slice; %"
+                  CAML_PRIdNAT" chunk; %.2f explicit; %.2f target; %.2f work;"
                   " %d phase",
-                  budget, d->slice_budget, chunk_budget, d_on, d_off,
-                  (int) ph);
+                  gwu_budget, chunk_budget, d->slice_budget_awu,
+                  d->slice_target_awu, wc, (int) ph);
 
   return chunk_budget;
 }
 
-/* Translate back from GC work amount to allocation units.
-   inputs:
-   p = current GC phase
-   w = amount of work to translate back
-   diffs = difference between work counters and alloc counters
-   outputs:
-   diffs = translated amounts of work
-   w = overflow work, if any
-*/
-static void translate_back (pacing_phase ph, double *w,
-                            caml_alloc_counter *diffs)
-{
-  intnat d_on = diffs->on_heap;
-  intnat d_off = diffs->off_heap;
-  if (d_on < 0) d_on = 0;
-  if (d_off < 0) d_off = 0;
-  double diff_work = translate (ph, d_on, d_off);
-  CAMLassert (diff_work >= 0);
-  if (diff_work > *w){
-    double prop = *w / diff_work;
-    diffs->on_heap = (uintnat) (d_on * prop);
-    diffs->off_heap = (uintnat) (d_off * prop);
-    *w -= translate (ph, diffs->on_heap, diffs->off_heap);
-  }else{
-    *w -= diff_work;
-  }
-}
-
 /* Register the work done by a chunk of slice.
    Clear requested_global_major_slice if the work counter has caught up with
-   the slice's target counter.
-   Try to maintain the invariants:
-   - advance_work > 0 => work_counter >= alloc_counter
-   - work_counter <= alloc_counter
-   However, unprotected concurrent access means we might overshoot by some
-   small amount.
+   the slice's target.
+   Note that `work_counter_awu` can increase past `alloc_counter_awu` when we
+   are doing slices with an explicit budget.
  */
-static void commit_major_slice_work(intnat words_done)
+static void commit_major_slice_work (intnat words_done)
 {
   caml_domain_state *d = Caml_state;
-  caml_alloc_counter diff;
-  double w;
 
   CAML_GC_MESSAGE(SLICESIZE,
                   "Commit major slice work: [%c]  %"CAML_PRIdNAT" words_done",
                   caml_gc_phase_char (), words_done);
 
+  pacing_phase ph = pp_phase ();
   uintnat local_work[PP_NUM_PHASES];
+  double total_awu = 0;
+
   local_work[pp_sweep] = sweep_work_done_between_slices();
   local_work[pp_mark] = mark_work_done_between_slices();
   local_work[pp_ephe] = 0;
-  pacing_phase ph = pp_phase ();
   local_work[ph] += words_done;
   for (int i = 0; i < PP_NUM_PHASES; i++){
     /* Start with the oldest phase, finish with the current one. */
     ph = pp_next (ph);
-    while (1){
-      double adv = pacing_ring[ph].advance_work;
-      w = local_work[ph] + adv;
-      if (w == 0) break;
-      atomic_alloc_counter wc = work_counter;
-      atomic_alloc_counter ac = alloc_counter;
-      Caml_ac_op(diff, ac, -, wc);
-      translate_back (ph, &w, &diff);
-      if (atomic_compare_exchange_weak
-            (&pacing_ring[ph].advance_work, &adv, w)){
-        (void)atomic_fetch_add (&work_counter.on_heap, diff.on_heap);
-        (void)atomic_fetch_add (&work_counter.off_heap, diff.off_heap);
-        CAML_GC_MESSAGE(SLICESIZE,
-                        "Commit major slice work: %"CAML_PRIuNAT" on; %"
-                        CAML_PRIuNAT" off",
-                        diff.on_heap, diff.off_heap);
-        break;
-      }
-    }
+    total_awu += translate_back(ph, local_work[ph]);
   }
+  (void) atomic_fetch_add_double(&work_counter_awu, total_awu);
+  d->slice_budget_awu -= total_awu;
 
-  diff.on_heap = d->slice_budget;
-  diff.off_heap = 0;
-  w = (double) words_done;
-  translate_back (ph, &w, &diff);
-  d->slice_budget -= diff.on_heap;
-
-  if (diffmod (d->slice_target->on_heap, work_counter.on_heap) <= 0
-      && diffmod (d->slice_target->off_heap, work_counter.off_heap) <= 0){
+  if (work_counter_awu >= alloc_counter_awu){
     /* We've done enough work by ourselves, no need to interrupt the other
        domains. */
     d->requested_global_major_slice = 0;
@@ -1946,15 +1903,12 @@ void caml_mark_roots_stw (int participant_count,
 
   /* Synchronise and change the phase */
   Caml_global_barrier_if_final(participant_count) {
+    renormalize_counters_from_stw_single();
     caml_gc_phase = Phase_sweep_and_mark_main;
-    caml_gc_log("work_counter: %" CAML_PRIuNAT "/%"
-                CAML_PRIuNAT " at root marking",
-                work_counter.on_heap, work_counter.off_heap);
+    caml_gc_log("work_counter: %.2f at root marking", work_counter_awu);
     atomic_store_relaxed(&global_roots_status, WAITING);
 
-    caml_alloc_counter c;
-    Caml_ac_op(c, work_counter, -, pacing_ring[pp_sweep].alloc_at_phase_start);
-    latest_sweep_allocs = c.on_heap + c.off_heap;
+    latest_sweep_awu = work_counter_awu - alloc_awu_at_phase_start[pp_sweep];
     advance_pacing_ring(pp_mark);
 
     global_prepare_for_ephe_marking(participant_count);
@@ -2084,14 +2038,11 @@ static void cycle_major_heap_from_stw_single(
   caml_atomic_counter_init(&num_domains_to_mark, num_domains_in_stw);
 
   caml_gc_phase = Phase_sweep_main;
-  advance_pacing_ring (pp_sweep);
-  caml_gc_log ("alloc_counter at start of sweep: %"
-               CAML_PRIuNAT "/%" CAML_PRIuNAT,
-               pacing_ring[pp_sweep].alloc_at_phase_start.on_heap,
-               pacing_ring[pp_sweep].alloc_at_phase_start.off_heap);
+  advance_pacing_ring(pp_sweep);
+  caml_gc_log ("alloc_counter_awu at start of sweep: %.2f",
+               alloc_awu_at_phase_start[pp_sweep]);
 
-  work_counter_min_before_mark =
-    work_counter.on_heap + work_counter.off_heap + caml_small_heap_limit;
+  work_counter_min_before_mark = work_counter_awu + caml_small_heap_limit;
 
   atomic_store(&caml_gc_mark_phase_requested, 0);
 
@@ -2158,6 +2109,7 @@ static void stw_try_cycle_all_domains(
 
   CAML_EV_BEGIN(EV_MAJOR_GC_STW);
   Caml_global_barrier_if_final(participating_count) {
+    renormalize_counters_from_stw_single();
     cycle_major_heap_from_stw_single(domain, (uintnat) participating_count);
   }
 
@@ -2332,7 +2284,7 @@ static void major_collection_slice(intnat howmuch,
                                    int force_compaction)
 {
   caml_domain_state* domain_state = Caml_state;
-  intnat sweep_work = 0, mark_work = 0;
+  intnat sweep_work = 0, idle_work = 0, mark_work = 0;
   intnat ephe_mark_work = 0, ephe_sweep_work = 0;
   uintnat blocks_marked_before = domain_state->stat_blocks_marked;
   uintnat saved_ephe_round;
@@ -2342,6 +2294,9 @@ static void major_collection_slice(intnat howmuch,
   int log_events = mode != Slice_opportunistic ||
                    (atomic_load_relaxed(&caml_verb_gc) &
                     CAML_GC_MSG_SLICESIZE);
+
+  if (log_events) CAML_EV_BEGIN(EV_MAJOR_SLICE);
+  call_timing_hook(&caml_major_slice_begin_hook);
 
   update_major_slice_work(howmuch, log_events);
 
@@ -2357,9 +2312,6 @@ static void major_collection_slice(intnat howmuch,
     return;
   }
 
-  if (log_events) CAML_EV_BEGIN(EV_MAJOR_SLICE);
-  call_timing_hook(&caml_major_slice_begin_hook);
-
   adopt_orphaned_work();
 
   if (!domain_state->sweeping_done) {
@@ -2371,7 +2323,7 @@ static void major_collection_slice(intnat howmuch,
       intnat work_done = budget - left;
 
       sweep_work += work_done;
-      commit_major_slice_work (work_done);
+      commit_major_slice_work(work_done);
       if (work_done == 0) {
         domain_state->sweeping_done = 1;
         (void)caml_atomic_counter_decr(&num_domains_to_sweep);
@@ -2382,6 +2334,7 @@ static void major_collection_slice(intnat howmuch,
   }
 
   if (domain_state->sweeping_done && !caml_marking_started()) {
+    if (log_events) CAML_EV_BEGIN(EV_MAJOR_IDLE);
     /* We do not immediately trigger a minor GC, but instead wait for
      * the next one to happen normally. This gives some chance that
      * other domains will finish sweeping as well.
@@ -2392,18 +2345,19 @@ static void major_collection_slice(intnat howmuch,
        sweep work to have all domains switch to Idle (and then Mark)
        at the same time. (Needed for performance, not for safety.)
      */
-    uintnat wkcnt = work_counter.on_heap + work_counter.off_heap;
-    intnat idle = diffmod (work_counter_min_before_mark, wkcnt);
+    double wkcnt = work_counter_awu;
+    /* Don't need to call `translate` because the gwu/awu ratio is 1
+       for Idle phase. */
+    intnat idle = (intnat) ceil(work_counter_min_before_mark - wkcnt);
     /* Idle work consumes slice budget, so explicit slices make
        progress */
-    intnat idle_work = 0;
     while (idle > 0) {
-      intnat todo = min2 (get_major_slice_work(mode), idle);
+      intnat todo = min2(get_major_slice_work(mode), idle);
       if (todo <= 0) break;
-      commit_major_slice_work (todo);
+      commit_major_slice_work(todo);
       idle_work += todo;
-      wkcnt = work_counter.on_heap + work_counter.off_heap;
-      idle = diffmod (work_counter_min_before_mark, wkcnt);
+      wkcnt = work_counter_awu;
+      idle = (intnat) ceil(work_counter_min_before_mark - wkcnt);
     }
     if (idle_work > 0) {
       CAML_GC_MESSAGE(SLICESIZE, "Idle phase: %" CAML_PRIdNAT "%s", idle_work,
@@ -2417,6 +2371,7 @@ static void major_collection_slice(intnat howmuch,
          make progress. */
       if (sweep_work == 0) caml_request_minor_gc ();
     }
+    if (log_events) CAML_EV_END(EV_MAJOR_IDLE);
   }
 
 mark_again:
@@ -2564,6 +2519,9 @@ mark_again:
     if (sweep_work > 0) {
       CAML_EV_COUNTER(EV_C_MAJOR_SLICE_SWEEP_WORK, sweep_work);
     }
+    if (idle_work > 0) {
+      CAML_EV_COUNTER(EV_C_MAJOR_SLICE_IDLE_WORK, idle_work);
+    }
     if (mark_work > 0) {
       CAML_EV_COUNTER(EV_C_MAJOR_SLICE_MARK_WORK, mark_work);
     }
@@ -2577,12 +2535,15 @@ mark_again:
   }
 
   caml_gc_log("Major slice [%c%c%c]: %" CAML_PRIdNAT " sweep, "
-              "% " CAML_PRIdNAT " mark (%" CAML_PRIuNAT " blocks)",
+              "%" CAML_PRIdNAT " idle, "
+              "%" CAML_PRIdNAT " mark (%" CAML_PRIuNAT " blocks), "
+              "%" CAML_PRIdNAT " ephe_mark, %" CAML_PRIdNAT " ephe_sweep",
               collection_slice_mode_char(mode),
               !caml_incoming_interrupts_queued() ? '.' : '*',
               caml_gc_phase_char(),
-              sweep_work, mark_work,
-              domain_state->stat_blocks_marked - blocks_marked_before);
+              sweep_work, idle_work, mark_work,
+              domain_state->stat_blocks_marked - blocks_marked_before,
+              ephe_mark_work, ephe_sweep_work);
 
   if (mode != Slice_opportunistic && is_complete_last_phase()) {
     /* To handle the case where multiple domains try to finish the major cycle
@@ -2781,20 +2742,13 @@ int caml_init_major_gc(caml_domain_state* d) {
   d->mark_stack->compressed_stack_iter =
                   caml_addrmap_iterator(&d->mark_stack->compressed_stack);
 
-  caml_alloc_counter * c[6];
-  for (int i = 0; i < 6; i++){
-    c[i] = caml_stat_calloc_noexc(1, sizeof(caml_alloc_counter));
-    if (c[i] == NULL){
-      for (int j = 0; j < i; j++) caml_stat_free(c[j]);
-      return -1;
-    }
-  }
-  d->allocated_words = c[0];
-  d->allocated_words_direct = c[1];
-  d->allocated_words_suspended = c[2];
-  d->allocated_words_resumed = c[3];
-  d->current_ramp_up_allocated_words_diff = c[4];
-  d->slice_target = c[5];
+  d->allocated_words_on_heap = d->allocated_words_off_heap = 0;
+  d->allocated_awu_direct = 0;
+  d->allocated_awu_suspended = 0;
+  d->allocated_awu_resumed = 0;
+  d->current_ramp_up_allocated_awu_diff = 0;
+  d->slice_target_awu = 0;
+  d->slice_budget_awu = 0;
 
   if (caml_gc_phase == Phase_sweep_main) {
     /* This fresh domain will allocate UNMARKED until we start
@@ -2837,21 +2791,11 @@ void caml_teardown_major_gc(void) {
   /* The allocation counters must have been transferred to the global
      counters before we get here.
   */
-  CAMLassert (d->allocated_words->on_heap == 0);
-  CAMLassert (d->allocated_words->off_heap == 0);
-  CAMLassert (d->allocated_words_direct->on_heap == 0);
-  CAMLassert (d->allocated_words_direct->off_heap == 0);
-  CAMLassert (d->allocated_words_suspended->on_heap == 0);
-  CAMLassert (d->allocated_words_suspended->off_heap == 0);
-  CAMLassert (d->allocated_words_resumed->on_heap == 0);
-  CAMLassert (d->allocated_words_resumed->off_heap == 0);
-
-  caml_stat_free(d->allocated_words);
-  caml_stat_free(d->allocated_words_direct);
-  caml_stat_free(d->allocated_words_suspended);
-  caml_stat_free(d->allocated_words_resumed);
-  caml_stat_free(d->current_ramp_up_allocated_words_diff);
-  caml_stat_free(d->slice_target);
+  CAMLassert (d->allocated_words_on_heap == 0);
+  CAMLassert (d->allocated_words_off_heap == 0);
+  CAMLassert (d->allocated_awu_direct == 0);
+  CAMLassert (d->allocated_awu_suspended == 0);
+  CAMLassert (d->allocated_awu_resumed == 0);
 
   CAMLassert(!caml_addrmap_iter_ok(&d->mark_stack->compressed_stack,
                                    d->mark_stack->compressed_stack_iter));

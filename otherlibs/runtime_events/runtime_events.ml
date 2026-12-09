@@ -34,20 +34,20 @@ type runtime_counter =
 | EV_C_MAJOR_HEAP_POOL_LIVE_BLOCKS
 | EV_C_MAJOR_HEAP_LARGE_BLOCKS
 | EV_C_MAJOR_HEAP_WORDS
-| EV_C_MAJOR_ALLOCATED_WORDS
-| EV_C_MAJOR_ALLOCATED_WORK
-| EV_C_MAJOR_DEPENDENT_WORK
-| EV_C_MAJOR_EXTRA_WORK
-| EV_C_MAJOR_WORK_COUNTER
-| EV_C_MAJOR_ALLOC_COUNTER
-| EV_C_MAJOR_SLICE_TARGET
-| EV_C_MAJOR_SLICE_BUDGET
+| EV_C_MAJOR_ALLOCATED_WORDS_ON_HEAP
+| EV_C_MAJOR_ALLOCATED_WORDS_OFF_HEAP
+| EV_C_MAJOR_WORK_AWU
+| EV_C_MAJOR_ALLOC_AWU
+| EV_C_MAJOR_SLICE_TARGET_AWU
+| EV_C_MAJOR_SLICE_BUDGET_AWU
+| EV_C_MAJOR_RENORMALIZE_COUNTERS
 | EV_C_MINOR_ALLOCATED_WORDS
 | EV_C_MINOR_PROMOTED_WORDS
-| EV_C_MAJOR_DIRECT_ALLOCATED_WORDS
-| EV_C_MAJOR_SUSPENDED_ALLOCATED_WORDS
-| EV_C_MAJOR_RESUMED_ALLOCATED_WORDS
+| EV_C_MAJOR_DIRECT_ALLOCATED_AWU
+| EV_C_MAJOR_SUSPENDED_AWU
+| EV_C_MAJOR_RESUMED_AWU
 | EV_C_MAJOR_SLICE_SWEEP_WORK
+| EV_C_MAJOR_SLICE_IDLE_WORK
 | EV_C_MAJOR_SLICE_MARK_WORK
 | EV_C_MAJOR_SLICE_EPHE_MARK_WORK
 | EV_C_MAJOR_SLICE_EPHE_SWEEP_WORK
@@ -61,6 +61,7 @@ type runtime_phase =
 | EV_EXPLICIT_GC_COMPACT
 | EV_MAJOR
 | EV_MAJOR_SWEEP
+| EV_MAJOR_IDLE
 | EV_MAJOR_MARK_ROOTS
 | EV_MAJOR_MEMPROF_ROOTS
 | EV_MAJOR_MARK
@@ -133,51 +134,28 @@ let runtime_counter_name counter =
       "request_minor_realloc_ephe_ref_table"
   | EV_C_REQUEST_MINOR_REALLOC_CUSTOM_TABLE ->
       "request_minor_realloc_custom_table"
-  | EV_C_MAJOR_HEAP_POOL_WORDS ->
-      "major_heap_pool_words"
-  | EV_C_MAJOR_HEAP_POOL_LIVE_WORDS ->
-      "major_heap_pool_live_words"
-  | EV_C_MAJOR_HEAP_LARGE_WORDS ->
-      "major_heap_large_words"
-  | EV_C_MAJOR_HEAP_POOL_FRAG_WORDS ->
-      "major_heap_pool_frag_words"
-  | EV_C_MAJOR_HEAP_POOL_LIVE_BLOCKS ->
-      "major_heap_pool_live_blocks"
-  | EV_C_MAJOR_HEAP_LARGE_BLOCKS ->
-      "major_heap_large_blocks"
-  | EV_C_MAJOR_HEAP_WORDS ->
-      "major_heap_words"
-  | EV_C_MAJOR_ALLOCATED_WORDS ->
-      "major_allocated_words"
-  | EV_C_MAJOR_ALLOCATED_WORK ->
-      "major_allocated_work"
-  | EV_C_MAJOR_DEPENDENT_WORK ->
-      "major_dependent_work"
-  | EV_C_MAJOR_EXTRA_WORK ->
-      "major_extra_work"
-  | EV_C_MAJOR_WORK_COUNTER ->
-      "major_work_counter"
-  | EV_C_MAJOR_ALLOC_COUNTER ->
-      "major_alloc_counter"
-  | EV_C_MAJOR_SLICE_TARGET ->
-      "major_slice_target"
-  | EV_C_MAJOR_SLICE_BUDGET ->
-      "major_slice_budget"
-  | EV_C_MAJOR_DIRECT_ALLOCATED_WORDS ->
-      "major_direct_allocated_words"
-  | EV_C_MAJOR_SUSPENDED_ALLOCATED_WORDS ->
-      "major_suspended_allocated_words"
-  | EV_C_MAJOR_RESUMED_ALLOCATED_WORDS ->
-      "major_resumed_allocated_words"
-  | EV_C_MAJOR_SLICE_SWEEP_WORK ->
-      "major_slice_sweep_work"
-  | EV_C_MAJOR_SLICE_MARK_WORK ->
-      "major_slice_mark_work"
-  | EV_C_MAJOR_SLICE_EPHE_MARK_WORK ->
-      "major_slice_ephe_mark_work"
-  | EV_C_MAJOR_SLICE_EPHE_SWEEP_WORK ->
-      "major_slice_ephe_sweep_work"
-
+  | EV_C_MAJOR_HEAP_POOL_WORDS -> "major_heap_pool_words"
+  | EV_C_MAJOR_HEAP_POOL_LIVE_WORDS -> "major_heap_pool_live_words"
+  | EV_C_MAJOR_HEAP_LARGE_WORDS -> "major_heap_large_words"
+  | EV_C_MAJOR_HEAP_POOL_FRAG_WORDS -> "major_heap_pool_frag_words"
+  | EV_C_MAJOR_HEAP_POOL_LIVE_BLOCKS -> "major_heap_pool_live_blocks"
+  | EV_C_MAJOR_HEAP_LARGE_BLOCKS -> "major_heap_large_blocks"
+  | EV_C_MAJOR_HEAP_WORDS -> "major_heap_words"
+  | EV_C_MAJOR_ALLOCATED_WORDS_ON_HEAP -> "major_allocated_words_on_heap"
+  | EV_C_MAJOR_ALLOCATED_WORDS_OFF_HEAP -> "major_allocated_words_off_heap"
+  | EV_C_MAJOR_DIRECT_ALLOCATED_AWU -> "major_direct_allocated_awu"
+  | EV_C_MAJOR_SUSPENDED_AWU -> "major_suspended_awu"
+  | EV_C_MAJOR_RESUMED_AWU -> "major_resumed_awu"
+  | EV_C_MAJOR_WORK_AWU -> "major_work_awu"
+  | EV_C_MAJOR_ALLOC_AWU -> "major_alloc_awu"
+  | EV_C_MAJOR_SLICE_TARGET_AWU -> "major_slice_target_awu"
+  | EV_C_MAJOR_SLICE_BUDGET_AWU -> "major_slice_budget_awu"
+  | EV_C_MAJOR_RENORMALIZE_COUNTERS -> "major_renormalize_counters"
+  | EV_C_MAJOR_SLICE_SWEEP_WORK -> "major_slice_sweep_work"
+  | EV_C_MAJOR_SLICE_IDLE_WORK -> "major_slice_idle_work"
+  | EV_C_MAJOR_SLICE_MARK_WORK -> "major_slice_mark_work"
+  | EV_C_MAJOR_SLICE_EPHE_MARK_WORK -> "major_slice_ephe_mark_work"
+  | EV_C_MAJOR_SLICE_EPHE_SWEEP_WORK -> "major_slice_ephe_sweep_work"
 
 let runtime_phase_name phase =
   match phase with
@@ -188,7 +166,8 @@ let runtime_phase_name phase =
   | EV_EXPLICIT_GC_FULL_MAJOR -> "explicit_gc_full_major"
   | EV_EXPLICIT_GC_COMPACT -> "explicit_gc_compact"
   | EV_MAJOR -> "major"
-    | EV_MAJOR_SWEEP -> "major_sweep"
+  | EV_MAJOR_SWEEP -> "major_sweep"
+  | EV_MAJOR_IDLE -> "major_idle"
   | EV_MAJOR_MARK_ROOTS -> "major_mark_roots"
   | EV_MAJOR_MEMPROF_ROOTS -> "major_memprof_roots"
   | EV_MAJOR_MARK -> "major_mark"
