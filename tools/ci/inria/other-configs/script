@@ -59,7 +59,8 @@ build "bootstrap, no flat float arrays, clang, C23" \
         -with-bootstrap \
         -conf --disable-flat-float-array \
         -conf CC=clang-18 \
-        -conf CFLAGS=-std=gnu2x
+        -conf CFLAGS=-std=gnu2x \
+        -conf --disable-dependency-generation
 
 build "flambda, no-naked-pointers" \
         -conf --enable-flambda \
