@@ -14,9 +14,16 @@
    program = "${test_build_directory}/test_gc_stats_match.byte";
    all_modules = "test_gc_stats_match.ml";
    ocamlc.byte;
-   arguments = "${test_build_directory}/gc_stats_child.byte";
-   run;
-   check-program-output;
+   {
+     arguments = "${test_build_directory}/gc_stats_child.byte once";
+     run; check-program-output;
+   } {
+     arguments = "${test_build_directory}/gc_stats_child.byte seq 12";
+     run; check-program-output;
+   } {
+     arguments = "${test_build_directory}/gc_stats_child.byte par 12";
+     run; check-program-output;
+   }
  } {
    setup-ocamlopt.byte-build-env;
    program = "${test_build_directory}/gc_stats_child.exe";
@@ -25,9 +32,16 @@
    program = "${test_build_directory}/test_gc_stats_match.exe";
    all_modules = "test_gc_stats_match.ml";
    ocamlopt.byte;
-   arguments = "${test_build_directory}/gc_stats_child.exe";
-   run;
-   check-program-output;
+   {
+     arguments = "${test_build_directory}/gc_stats_child.exe once";
+     run; check-program-output;
+   } {
+     arguments = "${test_build_directory}/gc_stats_child.exe seq 12";
+     run; check-program-output;
+   } {
+     arguments = "${test_build_directory}/gc_stats_child.exe par 12";
+     run; check-program-output;
+   }
  }
 *)
 
@@ -120,8 +134,8 @@ let run_and_check ~exact child_prog cwd label runparam =
     let env = List.filter (fun s ->
       not (String.length s >= 14 && String.sub s 0 14 = "OCAMLRUNPARAM=")
     ) env in
-    let env = ("OCAMLRUNPARAM=" ^ runparam) :: env in
-    Unix.execve child_prog [| child_prog |] (Array.of_list env)
+    let env = ("OCAMLRUNPARAM=" ^ runparam ^ ",d=16,e=21") :: env in
+    Unix.execve child_prog.(0) child_prog (Array.of_list env)
   end;
 
   (* Parent *)
@@ -166,19 +180,26 @@ let run_and_check ~exact child_prog cwd label runparam =
     | _ -> ()
   in
 
-  let runtime_end _domain_id _ts phase =
+  let runtime_end domain_id _ts phase =
     let open Runtime_events in
-    match phase with
-    | EV_MINOR ->
-        ev.ev_minor_collections <- ev.ev_minor_collections + 1
-    | EV_MAJOR_GC_CYCLE_DOMAINS ->
-        ev.ev_major_collections <- ev.ev_major_collections + 1
-    | _ -> ()
+    if domain_id = 0 (* same event emitted in all domain ids *) then
+      match phase with
+      | EV_MINOR ->
+          ev.ev_minor_collections <- ev.ev_minor_collections + 1
+      | EV_MAJOR_GC_CYCLE_DOMAINS ->
+          ev.ev_major_collections <- ev.ev_major_collections + 1
+      | _ -> ()
+  in
+
+  let lost_events d n =
+    Printf.printf "LOST EVENTS (domain %d, %d words)\n" d n;
+    exit 1
   in
 
   let callbacks = Runtime_events.Callbacks.create
     ~runtime_counter
     ~runtime_end
+    ~lost_events
     ()
   in
 
@@ -241,7 +262,7 @@ let () =
     exit 2
   end;
 
-  let child_prog = Sys.argv.(1) in
+  let child_prog = Array.sub Sys.argv 1 (Array.length Sys.argv - 1) in
   let cwd = Sys.getcwd () in
 
   (* Check both the default runtime shutdown and the cleanup_on_exit (c=1)
