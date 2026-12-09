@@ -120,6 +120,9 @@ DOMAIN_STATE(uintnat, delayed_allocated_words)
    at domain/program termination, so that the event trace of a domain
    accurately counts all of its major allocations. */
 
+DOMAIN_STATE(uintnat, delayed_allocated_words_direct)
+/* Same as [delayed_allocated_words] but for allocated_words_direct */
+
 DOMAIN_STATE(caml_gc_policy, gc_policy)
 /* Domain-local GC policy setting. */
 

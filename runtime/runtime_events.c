@@ -478,6 +478,10 @@ static void stw_teardown_runtime_events(
                   domain_state->allocated_words);
   CAML_EV_COUNTER(EV_C_MAJOR_ALLOCATED_WORDS,
                   domain_state->delayed_allocated_words);
+  CAML_EV_COUNTER(EV_C_MAJOR_DIRECT_ALLOCATED_WORDS,
+                  domain_state->allocated_words_direct);
+  CAML_EV_COUNTER(EV_C_MAJOR_DIRECT_ALLOCATED_WORDS,
+                  domain_state->delayed_allocated_words_direct);
   Caml_global_barrier_if_final(num_participating) {
     int remove_file = *(int*)remove_file_data;
     runtime_events_teardown_from_stw_single(remove_file);
