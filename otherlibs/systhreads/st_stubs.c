@@ -710,6 +710,11 @@ CAMLprim value caml_thread_exit(value unit)   /* ML */
   caml_thread_stop();
   if (exit_buf != NULL) {
     /* Native-code and (main thread or thread created by OCaml) */
+#if defined(_MSC_VER) && defined(_M_X64)
+    /* The CRT's longjmp unwinds the stack (RtlUnwindEx) when the jmp_buf
+       records a frame. */
+    ((_JUMP_BUFFER *) exit_buf->buf)->Frame = 0;
+#endif
     siglongjmp(exit_buf->buf, 1);
   } else {
     /* Bytecode, or thread created from C */
