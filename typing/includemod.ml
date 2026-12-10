@@ -1041,22 +1041,24 @@ and check_modtype_equiv ~core ~direction ~loc env mty1 mty2 =
 let include_functor_signatures ~core ~direction ~loc env subst sig1 sig2
     mod_shape =
   let _, _, comps1 = build_component_table (fun _pos name -> name) sig1 in
-  let unpaired, d =
+  let paired, unpaired, d =
     match pair_components subst comps1 sig2 with
     | Ok (paired, subst) ->
+        paired,
         [],
         signature_components ~core ~direction ~loc env subst mod_shape
           Shape.Map.empty (List.rev paired)
     | Error (paired, unpaired) ->
+        paired,
         unpaired,
         signature_components ~core ~direction ~loc env subst mod_shape
           Shape.Map.empty (List.rev paired)
   in
-  (*signature_components ~loc ~mark env cxt subst (List.rev paired)*)
+  let paired = List.map (fun (item,_,_) -> item) paired in
   let open Sign_diff in
   match unpaired, d.errors, d.runtime_coercions, d.leftovers with
   | [], [], cc, [] ->
-      Ok cc
+      Ok (paired, cc)
   | missings, incompatibles, runtime_coercions, leftovers ->
       Error {
         Error.env;
@@ -1424,7 +1426,7 @@ let gen_include_functor_signatures env ~direction sig1 sig2 =
     include_functor_signatures ~core:core_inclusion ~loc:Location.none env
       ~direction Subst.identity sig1 sig2 Shape.dummy_mod
   with
-  | Ok id_cc -> id_cc
+  | Ok sg_id_cc -> sg_id_cc
   | Error reason -> raise (Error (env, In_Include_functor reason))
 
 let include_functor_signatures env ~mark:mark sig1 sig2 =

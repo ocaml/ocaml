@@ -131,7 +131,7 @@ let extract_sig_functor_open funct_body env loc mty ~parent_shape ~functor_shape
         | Mty_signature sg_param -> sg_param
         | _ -> raise (Error (loc,env,Signature_parameter_expected mty_func))
       in
-      let coercion =
+      let sig_arg, coercion =
         try
           Includemod.include_functor_signatures ~mark:true env sig_acc sg_param
         with Includemod.Error msg ->
@@ -146,7 +146,7 @@ let extract_sig_functor_open funct_body env loc mty ~parent_shape ~functor_shape
         match param with
         | None -> env
         | Some id ->
-          let sg_param = Mtype.sig_make_manifest sig_acc in
+          let sg_param = Mtype.sig_make_manifest sig_arg in
           Env.add_module ~noalias:true id Mp_present (Mty_signature sg_param)
             env
       in

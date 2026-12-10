@@ -186,7 +186,7 @@ val signatures: Env.t -> mark:bool -> signature -> signature -> module_coercion
 val check_implementation: Env.t -> signature -> signature -> unit
 
 val include_functor_signatures : Env.t -> mark:bool ->
-  signature -> signature -> (Ident.t * module_coercion) list
+  signature -> signature -> signature * (Ident.t * module_coercion) list
 
 val compunit:
       Env.t -> mark:bool -> string -> signature ->
