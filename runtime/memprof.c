@@ -1766,11 +1766,16 @@ static caml_result run_callback_res(
   e->runner = NULL;
   e->callback = CB_NONE;
 
+  if (es->config == CONFIG_NONE) {
+    /* The table of the discarded profile was cleared during the callback,
+     * keeping only the entries with a running callback, this one included. */
+    entry_delete(es, i);
+    return caml_result_is_exception(res) ? res : Result_unit;
+  }
   if (validated_config(es) == CONFIG_NONE) {
-    /* The profile was discarded during the callback.
-     * no entries to update etc. */
-    if (!caml_result_is_exception(res))
-      return Result_unit;
+    /* The profile was discarded during the callback: the table has just
+     * been cleared, this entry included. */
+    return caml_result_is_exception(res) ? res : Result_unit;
   }
 
   if (caml_result_is_exception(res) || res.data == Val_unit) {
