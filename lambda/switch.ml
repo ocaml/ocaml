@@ -114,6 +114,7 @@ sig
   val ltint : primitive
   val geint : primitive
   val gtint : primitive
+  val overflow_lim: int
 
   type loc
   type arg
@@ -273,9 +274,10 @@ let prerr_inter i = Printf.fprintf stderr
   }
 
   let too_much = {n=max_int ; ni=max_int}
+
   let overflow ~low ~high =
     low < high && low < 0
-    && high > Int.max_int + low
+    && high > Arg.overflow_lim + low
 
   (** [valid_array_index_sub x y] is [Some (x-y)] if the value is a valid
       array index even on a 32 bits system and [None] otherwise *)

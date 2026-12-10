@@ -2662,6 +2662,10 @@ module SArg = struct
 
   let gtint = Pintcomp Cgt
 
+  (* Support Wasm backend with 31 bits integers, even when compiling for
+     64 bits architecture. *)
+  let overflow_lim = 0x7FFFFFF
+
   type loc = Lambda.scoped_location
   type arg = Lambda.lambda
   type test = Lambda.lambda

@@ -1590,6 +1590,7 @@ struct
   let ltint = Ccmpi Clt
   let geint = Ccmpi Cge
   let gtint = Ccmpi Cgt
+  let overflow_lim = Int.max_int
 
   type loc = Debuginfo.t
   type arg = expression

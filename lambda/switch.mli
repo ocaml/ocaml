@@ -73,6 +73,9 @@ module type S =
     val geint : primitive
     val gtint : primitive
 
+    (* Safe limit for arithmetic operations. *)
+    val overflow_lim: int
+
     (* type of source locations *)
     type loc
     (* type of switch scrutinees *)
@@ -102,14 +105,14 @@ module type S =
     val make_isout : arg -> arg -> test
     (* [make_large_isout ~low ~high arg] generates a test that holds
        when [arg] is out of the interval [low, high] even when
-       [high-low>max_int] *)
+       [high-low>overflow_lim] *)
     val make_large_isout : low:int -> high:int -> arg -> test
     (* [make_isin h arg] generates a test that holds when [arg] is in
        the interval [0, h] *)
     val make_isin : arg -> arg -> test
     (* [make_large_isin ~low ~high arg] generates a test that holds
        when [arg] is in the interval [low, high] even when
-       [high-low>max_int] *)
+       [high-low>overflow_lim] *)
     val make_large_isin : low:int -> high:int -> arg -> test
     (* [make_is_nonzero arg] generates a test that holds when [arg] is any
        value except 0 *)
