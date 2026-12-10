@@ -46,15 +46,14 @@ def buildConfiguration(Map args, String name, String machine,
       }
     }
   } catch (e) {
-    def flambdaPart = withFlambda ? ' for flambda=true' : ''
     /* Attachments are looked for in the current directory */
     dir("${pwd(tmp: true)}/ci") {
       emailext(
         to: 'ocaml-ci-notifications@inria.fr',
         subject: "[${args.job}/${args.branch}] Build #${env.BUILD_NUMBER} " +
-          "Failure on ${machine}${flambdaPart}",
-        body: "Configuration ${name} of build #${env.BUILD_NUMBER} " +
-          "of ${env.JOB_NAME} failed on ${args.branch}.\n\n" +
+          "failed on ${name}",
+        body: "Build #${env.BUILD_NUMBER} of job ${env.JOB_NAME} on " +
+          "${args.branch} failed on ${name}.\n\n" +
           'Its log is attached when available. Whole build:\n' +
           "${env.BUILD_URL}\n",
         attachmentsPattern: logName)
@@ -69,7 +68,7 @@ def buildConfiguration(Map args, String name, String machine,
 
 def addConfiguration(Map configurations, Map args, String machine,
                      boolean withFlambda) {
-  def name = withFlambda ? "flambda=true,label=${machine}" : "label=${machine}"
+  def name = withFlambda ? "${machine} with flambda" : machine
   configurations[name] = {
     node(machine) {
       buildConfiguration(args, name, machine, withFlambda)
@@ -82,7 +81,7 @@ def addConfiguration(Map configurations, Map args, String machine,
    environment variable flambda set to true on those of these machines
    that also match the flambda argument. Each run is called a
    configuration and is named after its machine, for instance
-   label=ocaml-linux-64 or flambda=true,label=ocaml-linux-64.
+   ocaml-linux-64 or ocaml-linux-64 with flambda.
 
    Arguments:
    - job: name of the job, used in the subject of the e-mails;
