@@ -116,7 +116,6 @@ type error =
   | Functor_expected of module_type
   | Signature_parameter_expected of module_type
   | Signature_result_expected of module_type
-  | Recursive_include_functor
   | With_no_component of Longident.t
   | With_mismatch of Longident.t * Includemod.explanation
   | With_makes_applicative_functor_ill_typed of

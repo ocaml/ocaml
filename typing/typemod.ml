@@ -60,7 +60,6 @@ type error =
   | Functor_expected of module_type
   | Signature_parameter_expected of module_type
   | Signature_result_expected of module_type
-  | Recursive_include_functor
   | With_no_component of Longident.t
   | With_mismatch of Longident.t * Includemod.explanation
   | With_makes_applicative_functor_ill_typed of
@@ -3632,24 +3631,20 @@ let report_error ~loc _env = function
       Location.errorf ~loc "This module type is not a signature"
   | Structure_expected mty ->
       Location.errorf ~loc
-        "@[This module is not a structure; it has type@ %a"
+        "@[This module is not a structure; it has type@ %a@]"
         (Style.as_inline_code modtype) mty
   | Functor_expected mty ->
       Location.errorf ~loc
-        "@[This module is not a functor; it has type@ %a" modtype mty
+        "@[This module is not a functor; it has type@ %a@]" modtype mty
   | Signature_parameter_expected mty ->
       Location.errorf ~loc
         "@[The type of this functor is:@ %a. @ \
-         Its parameter is not a signature."
+         Its parameter is not a signature.@]"
         modtype mty
   | Signature_result_expected mty ->
       Location.errorf ~loc
-        "@[The type of this functor's result is not includable; it is@ %a"
+        "@[The type of this functor's result is not includable; it is@ %a@]"
         modtype mty
-  | Recursive_include_functor ->
-      Location.errorf ~loc
-        "@[Including a functor is not supported in recursive module signatures \
-         @]"
   | With_no_component lid ->
       Location.errorf ~loc
         "@[The signature constrained by %a has no component named %a@]"
