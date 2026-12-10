@@ -50,11 +50,10 @@ let annotations = ref ([] : annotation list)
 let phrases = ref ([] : Location.t list)
 
 let record ti =
-  if !Clflags.annotations && not (get_location ti).Location.loc_ghost then
+  if not (get_location ti).Location.loc_ghost then
     annotations := ti :: !annotations
 
-let record_phrase loc =
-  if !Clflags.annotations then phrases := loc :: !phrases
+let record_phrase loc = phrases := loc :: !phrases
 
 (* comparison order:
    the intervals are sorted by order of increasing upper bound
