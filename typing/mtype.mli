@@ -36,11 +36,12 @@ val strengthen_decl:
   aliasable:bool -> Env.t -> module_declaration -> Path.t -> module_declaration
 
 val sig_make_manifest : signature -> signature
-        (* Make abstract types manifest.  Similar to strengthening, but rather
-           than providing definitions by making the name of the current module
+        (* Make types manifest.  Similar to strengthening, but rather than
+           providing definitions by making the name of the current module
            explicit, simply create new identifiers with the same string part as
            the originals and assume they are defined in the context in which
-           this signature appears.  *)
+           this signature appears. Removes signature items that are not types,
+           modules or module types.  *)
 
 val nondep_supertype: Env.t -> Ident.t list -> module_type -> module_type
         (* Return the smallest supertype of the given type
