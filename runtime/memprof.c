@@ -735,6 +735,8 @@ static void entry_delete(entries_t es, size_t i)
 
   CAMLassert(!e->runner);
 
+  if (!(e->callbacks & CB_MASK(CB_ALLOC)) && Is_long(e->user_data))
+    caml_stat_free(Ptr_val(e->user_data)); /* stashed callstack */
   e->deleted = true;
   e->offset = false;
   e->user_data = Val_unit;
@@ -1820,6 +1822,7 @@ static caml_result run_alloc_callback_res(
     CAMLparam1(sample_info);
     CAMLlocal1(callstack);
     callstack_stash_t stash = Ptr_val(e->user_data);
+    e->user_data = Val_unit; /* the stash is freed below */
     callstack = caml_alloc(stash->frames, 0);
     for (size_t i = 0; i < stash->frames; ++i) {
       Field(callstack, i) = Val_backtrace_slot(stash->stack[i]);
