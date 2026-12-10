@@ -315,15 +315,18 @@ void caml_final_merge_finalisable
   if (target->young + source->young >= target->size) {
     new_size = 2 * (target->young + source->young);
     if (target->table == NULL) {
-      target->table = caml_stat_alloc (new_size * sizeof (struct final));
+      target->table =
+        caml_stat_alloc_noexc (new_size * sizeof (struct final));
       CAMLassert (target->old == 0);
       CAMLassert (target->young == 0);
-      target->size = new_size;
     } else {
-      target->table = caml_stat_resize (target->table,
-                                       new_size * sizeof (struct final));
-      target->size = new_size;
+      target->table = caml_stat_resize_noexc (target->table,
+                                              new_size * sizeof (struct final));
     }
+    /* The caller has taken [source] off the orphan list and may be in a
+       stop-the-world section, so failing to allocate is fatal. */
+    if (target->table == NULL) caml_fatal_error ("out of memory");
+    target->size = new_size;
   }
   /* all values from the source are old, we will prepend them
      into the old area of the target */
