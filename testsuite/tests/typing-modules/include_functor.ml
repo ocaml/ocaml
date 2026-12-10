@@ -629,3 +629,36 @@ module F16 : (X : S) -> sig type u = X.t val y : X.t end
 module M16' :
   sig type t = T of int type u = t val x : bool val y : string end
 |}]
+
+(* Test 17: Functor's result type can be a path rooted in the implicit
+   parameter *)
+
+module G17(X:sig module type T end) =
+struct
+  module type S = sig module R: X.T end
+end
+
+module F17(X: sig module type T module M:T end): G17(X).S = struct
+  module R = X.M
+end
+
+module M17 = struct
+  module type E
+  module type T = E -> E
+  module M (X : E) = X
+
+  include functor F17
+end
+[%%expect{|
+module G17 :
+  (X : sig module type T end) ->
+    sig module type S = sig module R : X.T end end
+module F17 : (X : sig module type T module M : T end) -> G17(X).S
+module M17 :
+  sig
+    module type E
+    module type T = E -> E
+    module M : (X : E) -> E
+    module R : E -> E
+  end
+|}]

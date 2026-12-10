@@ -137,11 +137,11 @@ let extract_sig_functor_open funct_body env loc mty ~parent_shape ~functor_shape
         with Includemod.Error msg ->
           raise (Error(loc, env, Not_included_functor msg))
       in
-      (* We must scrape the result type in an environment expanded with the
-         parameter type (to avoid `Not_found` exceptions when it is referenced).
-         Because we don't have an actual parameter, we create definitions for
-         the parameter's types with [sig_make_manifest].  References to this
-         fake parameter are eliminated later.  *)
+      (* Give the implicit parameter a name, in order to be able to expand
+         identifiers that contain paths rooted at the functor parameter. We
+         make the types manifest, pointing to the actual types referred to,
+         with [sig_make_manifest]; this allows us to then eliminate references
+         to the non-existent parameter. *)
       let extended_env =
         match param with
         | None -> env
