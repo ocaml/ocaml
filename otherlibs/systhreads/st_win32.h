@@ -110,7 +110,7 @@ Caml_inline void st_tls_set(st_tlskey k, void * v)
    threads. */
 
 typedef struct {
-  bool init;                      /* have the mutex and the cond been
+  atomic_bool init;               /* have the mutex and the cond been
                                      initialized already? */
   SRWLOCK lock;                   /* to protect contents */
   bool busy;                      /* false = free, true = taken */
@@ -121,13 +121,15 @@ typedef struct {
 /* Returns non-zero on failure */
 static int st_masterlock_init(st_masterlock * m)
 {
-  if (!m->init) {
+  /* A reused slot can have threads waiting on its master lock, so busy
+     and waiters are set only when the lock is first initialised. */
+  if (!atomic_load_acquire(&m->init)) {
     InitializeSRWLock(&m->lock);
     InitializeConditionVariable(&m->is_free);
-    m->init = true;
+    m->busy = true;
+    atomic_store_release(&m->waiters, 0);
+    atomic_store_release(&m->init, true);
   }
-  m->busy = true;
-  atomic_store_release(&m->waiters, 0);
   return 0;
 }
 
