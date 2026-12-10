@@ -73,7 +73,7 @@ static int caml_unix_execve_script(const char * path,
                               char * const argv[],
                               char * const envp[])
 {
-  size_t argc;
+  size_t argc, n;
   char ** new_argv;
 
   /* Try executing directly.  Will not return if it succeeds. */
@@ -87,8 +87,9 @@ static int caml_unix_execve_script(const char * path,
   if (new_argv == NULL) return ENOMEM;
   new_argv[0] = (char *) "/bin/sh";
   new_argv[1] = (char *) path;
-  for (size_t i = 1; i < argc; i++) new_argv[i + 1] = argv[i];
-  new_argv[argc + 1] = NULL;
+  n = 2;
+  for (size_t i = 1; i < argc; i++) new_argv[n++] = argv[i];
+  new_argv[n] = NULL;
   /* Execute the shell with the new argument vector.
      Will not return if it succeeds. */
   execve(new_argv[0], new_argv, envp);
