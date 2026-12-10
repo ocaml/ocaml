@@ -846,6 +846,20 @@ static bool entries_transfer(entries_t from, entries_t to)
 
   (void)validated_config(from); /* For side-effect, so we can check ... */
   (void)validated_config(to);   /* ... that the configs are equal. */
+
+  /* A profile may be discarded between the two calls above. In that
+     case, one table may have cleared its config while the other has not
+     yet noticed the discard. Validate the remaining config as well. */
+  if (from->config != to->config) {
+    if (from->config != CONFIG_NONE) {
+      CAMLassert(to->config == CONFIG_NONE);
+      (void)validated_config(from);
+    } else {
+      CAMLassert(to->config != CONFIG_NONE);
+      (void)validated_config(to);
+    }
+  }
+
   CAMLassert(from->config == to->config);
 
   if (!entries_ensure(to, from->size))
