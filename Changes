@@ -303,7 +303,7 @@ Working version
 - #15442: `Runtime_events.read_poll` skips a user event which it cannot
   register, because the process has reached the maximum number of user
   events. It used to raise `Invalid_argument` at that event in every poll.
-  (Nick Barnes, review by)
+  (Nick Barnes, review by Tim McGilchrist)
 
 
 OCaml 5.6.0

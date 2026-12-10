@@ -1005,6 +1005,10 @@ static int user_events_call_callback_list(
   CAMLreturnT(int, 1);
 }
 
+/* Cache entry for an event that this process cannot register. The failure
+   is permanent, because the set of registered events never shrinks. */
+#define USER_EVENT_UNREGISTERABLE Val_int(1)
+
 /* Returns Val_none in two kinds of case.
    - The event is unknown and of type EV_USER_ML_TYPE_CUSTOM (see
      caml_runtime_events_user_resolve), or it cannot be registered because
@@ -1045,6 +1049,10 @@ static value caml_runtime_events_user_resolve_cached(
     // cache hit !
     event = Field(cache, event_id);
     cache_hit = true;
+  } else if (event_id < len
+             && Field(cache, event_id) == USER_EVENT_UNREGISTERABLE) {
+    // we have already failed to register this event
+    CAMLreturn(Val_none);
   } else {
     // we never encountered this ID
     if (strnlen(event_name, RUNTIME_EVENTS_CUSTOM_EVENT_ID_LENGTH)
@@ -1057,10 +1065,12 @@ static value caml_runtime_events_user_resolve_cached(
     if (caml_result_is_exception(res)) {
       // The name is valid, so the registration failed because this process
       // has reached the maximum number of user events. The event will never
-      // be readable through this cursor: skip it.
-      CAMLreturn(Val_none);
+      // be readable through this cursor: skip it, and record the failure
+      // in the cache so that later occurrences are skipped cheaply.
+      event = USER_EVENT_UNREGISTERABLE;
+    } else {
+      event = res.data;
     }
-    event = res.data;
   }
 
   // The event is resolved by name, or by a previously cached ID, independently
@@ -1110,7 +1120,7 @@ static value caml_runtime_events_user_resolve_cached(
   // store event in the cache
   Store_field(cache, event_id, event);
 
-  CAMLreturn(event);
+  CAMLreturn(Is_block(event) ? event : Val_none);
 }
 
 static int ml_user_unit(int domain_id, void *callback_data, int64_t timestamp,

@@ -25,7 +25,11 @@ let () =
     User.write first 1;
     for i = 2 to 8192 do
       let ev = User.register (string_of_int i) (Ev i) Type.int in
-      User.write ev i
+      User.write ev i;
+      (* The consumer cannot register the last name. Write that event
+         twice, so that the consumer skips it once by failing to register
+         it and once from its cache. *)
+      if i = 8192 then User.write ev i
     done;
     (* an event after the one that the consumer cannot register *)
     User.write first 0
