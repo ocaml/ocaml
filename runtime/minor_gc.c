@@ -228,6 +228,7 @@ Caml_inline value try_promote(value v, volatile value *p, header_t hd,
       st->pool_live_words += whsize;
       st->pool_frag_words += wfrag_whsize[whsize];
       Hd_hp((value *)mem) = Hd_with_color(hd, st->status);
+      CAML_TSAN_ANNOTATE_HAPPENS_BEFORE(mem);
     }
   }
   if (!mem) {
