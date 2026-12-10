@@ -1291,6 +1291,9 @@ OCaml 5.6.0
   device immediately.
   (Namraa Patel, review by Nicolás Ojeda Bär)
 
+- #15499: Fix spurious entries for exception handlers in bytecode callstacks.
+  (Michael Bacarella, review by Nicolás Ojeda Bär)
+
 OCaml 5.5.1
 -----------
 
