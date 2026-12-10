@@ -125,6 +125,8 @@ Working version
   and Duplicate_label, by adding locations in submessages
   (Michał Kosior, review by Florian Angeletti)
 
+- #14659: Semantic difference highlighting for type error messages
+  (Florian Angeletti, review by Gabriel Scherer)
 
 ### Internal/compiler-libs changes:
 
