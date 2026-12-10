@@ -140,8 +140,8 @@
  * such structure is the profile configuration object on the Caml
  * heap. The only field written in this object is the status field,
  * used to communicate between domains sharing the profile, when a
- * profile is stopped or discarded. This field is inspected or set
- * atomically by the `Status` and `Set_status` macros. If a profile is
+ * profile is stopped or discarded. This field is read by the `Status`
+ * macro and changed only by compare-and-swap (`Cas_status`). If a profile is
  * found to be discarded (`CONFIG_STATUS_DISCARDED`) then no domain
  * need take any action on it (and we can lazily discard any state
  * from it).
@@ -373,7 +373,7 @@ typedef struct memprof_orphan_table_s memprof_orphan_table_s,
 
 /* A memprof configuration is held in an object on the Caml heap, of
  * type Gc.Memprof.t. Here we define getter macros for each field, and
- * a setter macro for the status field (which is updated). */
+ * a compare-and-swap macro for the status field (which is updated). */
 
 #define CONFIG_FIELDS 9
 
@@ -411,8 +411,9 @@ typedef struct memprof_orphan_table_s memprof_orphan_table_s,
 
 /* The 'status' field is the only one we ever update. */
 
-#define Set_status(config, stat) \
-  Store_field(config, CONFIG_FIELD_STATUS, Val_int(stat))
+#define Cas_status(config, old, new) \
+  Bool_val(caml_atomic_cas_field(config, Val_int(CONFIG_FIELD_STATUS), \
+                                 Val_int(old), Val_int(new)))
 
 /* lambda: the fraction of allocated words to sample.  0 <= lambda <= 1 */
 #define Lambda(config) \
@@ -2310,10 +2311,13 @@ CAMLprim value caml_memprof_stop(value unit)
   memprof_thread_t thread = domain->current;
   CAMLassert(thread);
   value config = thread_config(thread);
-  if (!Sampling(config)) {
+  /* Another domain may stop the profile concurrently: only one wins. */
+  if (config == CONFIG_NONE ||
+      !(Cas_status(config, CONFIG_STATUS_SAMPLING, CONFIG_STATUS_STOPPED) ||
+        Cas_status(config, CONFIG_STATUS_SAMPLING_MIN,
+                   CONFIG_STATUS_STOPPED))) {
     caml_failwith("Gc.Memprof.stop: no profile running.");
   }
-  Set_status(config, CONFIG_STATUS_STOPPED);
 
   caml_memprof_set_trigger(Caml_state);
   caml_reset_young_limit(Caml_state);
@@ -2323,23 +2327,10 @@ CAMLprim value caml_memprof_stop(value unit)
 
 CAMLprim value caml_memprof_discard(value config)
 {
-  uintnat status = Status(config);
-  CAMLassert((status == CONFIG_STATUS_STOPPED) ||
-             (status == CONFIG_STATUS_SAMPLING) ||
-             (status == CONFIG_STATUS_SAMPLING_MIN) ||
-             (status == CONFIG_STATUS_DISCARDED));
-
-  switch (status) {
-  case CONFIG_STATUS_STOPPED: /* correct case */
-    break;
-  case CONFIG_STATUS_SAMPLING: fallthrough;
-  case CONFIG_STATUS_SAMPLING_MIN:
+  if (!Cas_status(config, CONFIG_STATUS_STOPPED, CONFIG_STATUS_DISCARDED)) {
+    if (Status(config) == CONFIG_STATUS_DISCARDED)
+      caml_failwith("Gc.Memprof.discard: profile already discarded.");
     caml_failwith("Gc.Memprof.discard: profile not stopped.");
-  case CONFIG_STATUS_DISCARDED:
-    caml_failwith("Gc.Memprof.discard: profile already discarded.");
   }
-
-  Set_status(config, CONFIG_STATUS_DISCARDED);
-
   return Val_unit;
 }
