@@ -142,8 +142,9 @@ let rec sig_make_manifest sg =
     [] -> []
   | (Sig_value _ | Sig_class _ | Sig_class_type _) as t :: rem ->
     t :: sig_make_manifest rem
-  | Sig_type (id,decl,rs,vis) :: rem
-    when Btype.is_row_name (Ident.name id) (* Filter out private row types *) ->
+  | Sig_type (id,decl,rs,vis) :: rem when
+      not (Btype.is_row_name (Ident.name id)) (* Filter out private row
+                                                 types *) ->
     let newdecl =
       match decl.type_manifest, decl.type_private, decl.type_kind with
         Some _, Public, _ -> decl

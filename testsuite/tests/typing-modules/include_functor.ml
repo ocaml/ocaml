@@ -595,10 +595,35 @@ module M21 = struct
   include functor P.Make
 end;;
 [%%expect{|
-module M21 :
+module M16 :
   sig
     module F : sig end -> sig module type S = sig end end
     module P : sig module Make : (M : sig end) -> F(M).S end
   end
 |}];;
 
+module type S16 = sig
+  type t
+  val x : t
+end
+
+module F16 (X : S) = struct
+  type u = X.t
+  let y = X.x
+end
+
+module M16' = struct
+  type t = T of int
+  let x = T 42
+
+  include functor F16
+
+  let x = true
+  let y = "Not to laugh, not to lament, not to detest, but to understand."
+end
+[%%expect{|
+module type S16 = sig type t val x : t end
+module F16 : (X : S) -> sig type u = X.t val y : X.t end
+module M16' :
+  sig type t = T of int type u = t val x : bool val y : string end
+|}]
