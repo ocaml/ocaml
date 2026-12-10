@@ -38,6 +38,5 @@ common.buildConfigurations(
   job: 'main',
   branch: branch,
   label: 'active',
-  flambda: ['false'],
   command: './tools/ci/inria/launch ./tools/ci/inria/main/script',
   timeout: 40)

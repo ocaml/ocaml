@@ -38,6 +38,5 @@ common.buildConfigurations(
   job: 'slow-machines',
   branch: branch,
   label: 'slow',
-  flambda: null,
   command: './tools/ci/inria/slow-machines/script',
   timeout: 40)
