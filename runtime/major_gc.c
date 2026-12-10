@@ -2095,6 +2095,7 @@ static void stw_try_cycle_all_domains(
   CAML_EV_COUNTER(EV_C_MAJOR_HEAP_LARGE_BLOCKS,
                   (uintnat)local_stats.large_blocks);
 
+  /* TODO: factor this out in a function */
   /* Flush delayed allocation counts */
   CAML_EV_COUNTER(EV_C_MAJOR_ALLOCATED_WORDS,
                   domain->delayed_allocated_words);
