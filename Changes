@@ -295,6 +295,17 @@ Working version
    test by Zane Hambly, reports by Stefan Muenzel, KC Sivaramakrishnan,
    Sacha-Élie Ayoun and Michael Bacarella)
 
+* #15421: `max_option=Some n` in `Runtime_events.read_poll` allowed `2n+1`
+  events. And `Some 0` was treated the same as `None` (unlimited),
+  instead it now only checks the cursor and returns. Negative `max_option`
+  values are rejected with `Invalid_argument`. User `Type.unit` events are
+  now counted.
+  (Edwin Török, report by KC Sivaramakrishnan, review by)
+
+- #15438: `Runtime_events.read_poll` no longer exceeds its event limit when
+  more than one domain has pending events.
+  (Nick Barnes, review by Tim McGilchrist and Edwin Török)
+
 OCaml 5.6.0
 -----------
 
