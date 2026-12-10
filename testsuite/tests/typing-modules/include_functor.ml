@@ -104,21 +104,21 @@ module M5_impl : M5_sig
 |}];;
 
 (* Test 6: Nested module names work *)
-module type Eq9 = sig
+module type Eq6 = sig
   type t
   val z : t
   val equal : t -> t -> bool
 end
 
-module type S9 = sig
-  module Foo : Eq9
+module type S6 = sig
+  module Foo : Eq6
 end
 
-module F9 (X : S9) = struct
+module F6 (X : S6) = struct
   let eq_z = X.Foo.equal X.Foo.z
 end
 
-module Int9 : sig
+module Int6 : sig
   type t
   val equal : t -> t -> bool
   val of_int : int -> t
@@ -127,72 +127,74 @@ end = struct
   let of_int t = t
 end
 
-module M9 = struct
-  module Foo : Eq9 = struct
-    include Int9
+module M6 = struct
+  module Foo : Eq6 = struct
+    include Int6
     let z = of_int 7
   end
-  include functor F9
+  include functor F6
 end
 
-let () = assert (M9.eq_z M9.Foo.z);;
+let () = assert (M6.eq_z M6.Foo.z);;
 [%%expect{|
-module type Eq9 = sig type t val z : t val equal : t -> t -> bool end
-module type S9 = sig module Foo : Eq9 end
-module F9 : (X : S9) -> sig val eq_z : X.Foo.t -> bool end
-module Int9 : sig type t val equal : t -> t -> bool val of_int : int -> t end
-module M9 : sig module Foo : Eq9 val eq_z : Foo.t -> bool end
+module type Eq6 = sig type t val z : t val equal : t -> t -> bool end
+module type S6 = sig module Foo : Eq6 end
+module F6 : (X : S6) -> sig val eq_z : X.Foo.t -> bool end
+module Int6 : sig type t val equal : t -> t -> bool val of_int : int -> t end
+module M6 : sig module Foo : Eq6 val eq_z : Foo.t -> bool end
 |}];;
 
-let () = assert (M9.eq_z 7);;
+let () = assert (M6.eq_z 7);;
 [%%expect{|
 Line 1, characters 25-26:
-1 | let () = assert (M9.eq_z 7);;
+1 | let () = assert (M6.eq_z 7);;
                              ^
 Error: The constant "7" has type "int" but an expression was expected of type
-         "M9.Foo.t"
+         "M6.Foo.t"
 |}];;
 
-module M9' = struct
+module M6' = struct
   module Foo = struct
-    include Int9
+    include Int6
     let z = of_int 6
   end
-  include functor F9
+  include functor F6
 end
 
-let () = assert (not (M9'.eq_z (M9'.Foo.of_int 5)))
-let () = assert (M9'.eq_z (M9'.Foo.of_int 6));;
+let () = assert (not (M6'.eq_z (M6'.Foo.of_int 5)))
+let () = assert (M6'.eq_z (M6'.Foo.of_int 6));;
 [%%expect{|
-module M9' :
+module M6' :
   sig
     module Foo :
       sig
-        type t = Int9.t
+        type t = Int6.t
         val equal : t -> t -> bool
         val of_int : int -> t
         val z : t
       end
-    val eq_z : Int9.t -> bool
+    val eq_z : Int6.t -> bool
   end
 |}];;
 
 (* Test 7: nondep_supertype: Get good error if we need a name for the
    parameter. *)
-module F10 (X : Set.OrderedType) = struct
-  let s : Set.Make(X).t = assert false
+module F7 (X : Set.OrderedType) = struct
+  let s : Set.Make(X).t =
+    let module Set = Set.Make(X) in
+    Set.empty
 end
 
-module M10 = struct
+module M7 = struct
   type t = T
   let compare _ _ = 0
-  include functor F10
+  include functor F7
 end;;
 [%%expect{|
-module F10 : (X : Set.OrderedType) -> sig val s : Set.Make(X).t end
-Line 8, characters 18-21:
-8 |   include functor F10
-                      ^^^
+module F7 : (X : Set.OrderedType) -> sig val s : Set.Make(X).t end
+Line 10, characters 18-20:
+10 |   include functor F7
+                       ^^
 Error: This functor has type
        "(X : Set.OrderedType) -> sig val s : Set.Make(X).t end"
        The parameter cannot be eliminated in the result type.
@@ -230,7 +232,7 @@ Exception: Assert_failure ("", 6, 9).
 (* Test 9: Check that things get marked used appropriately when they are
    used by include functor.  (And that we're getting the warnings we expect
    to see if they weren't). *)
-module M12_1 : sig val y : int list end = struct
+module M9_1 : sig val y : int list end = struct
   module Bar = struct
     type t = int
     let x = 5
@@ -252,10 +254,10 @@ module M12_1 : sig val y : int list end = struct
   include functor F
 end;;
 [%%expect{|
-module M12_1 : sig val y : int list end
+module M9_1 : sig val y : int list end
 |}];;
 
-module M12_2 : sig val y : int list end = struct
+module M9_2 : sig val y : int list end = struct
   module Bar = struct
     type t = int
     let x = 5
@@ -289,10 +291,10 @@ Line 20, characters 8-9:
              ^
 Warning 32 [unused-value-declaration]: unused value "z".
 
-module M12_2 : sig val y : int list end
+module M9_2 : sig val y : int list end
 |}];;
 
-module M12_3 : sig val y : int list end = struct
+module M9_3 : sig val y : int list end = struct
   module Bar = struct
     type t = int
     let x = 5
@@ -354,112 +356,112 @@ Lines 16-19, characters 2-5:
 19 |   end
 Warning 60 [unused-module]: unused module "T_sub".
 
-module M12_3 : sig val y : int list end
+module M9_3 : sig val y : int list end
 |}]
 
 
 (* Test 10: Check that we reject including a functor with multiple arguments *)
-module F14 (X : S) (Y : S) = struct
+module F10 (X : S) (Y : S) = struct
   let z = (X.x, Y.x)
 end
 
-module M14 = struct
+module M10 = struct
   type t = int
   let x : t = 5
 
-  include functor F14
+  include functor F10
 end;;
 [%%expect{|
-module F14 : (X : S) (Y : S) -> sig val z : X.t * Y.t end
+module F10 : (X : S) (Y : S) -> sig val z : X.t * Y.t end
 Line 9, characters 18-21:
-9 |   include functor F14
+9 |   include functor F10
                       ^^^
 Error: The type of this functor's result is not includable; it is
        (Y : S) -> sig val z : X.t * Y.t end
 |}];;
 
-module F14_2 (X : S) () () = struct
+module F10_2 (X : S) () () = struct
   let z = X.x
 end
 
-module M14_2 = struct
+module M10_2 = struct
   type t = int
   let x : t = 5
 
-  include functor F14_2
+  include functor F10_2
 end;;
 [%%expect{|
-module F14_2 : (X : S) () () -> sig val z : X.t end
+module F10_2 : (X : S) () () -> sig val z : X.t end
 Line 9, characters 18-23:
-9 |   include functor F14_2
+9 |   include functor F10_2
                       ^^^^^
 Error: The type of this functor's result is not includable; it is
        () () -> sig val z : X.t end
 |}];;
 
 (* Test 11: Make sure we're extracting functor return types appropriately *)
-module type S15 = sig val x : int end
-module type S15' = S15
+module type S11 = sig val x : int end
+module type S11' = S11
 
-module F15 (X : sig end) : S15' =
+module F11 (X : sig end) : S11' =
 struct
   let x = 42
 end
 
-include functor F15
+include functor F11
 
 [%%expect{|
-module type S15 = sig val x : int end
-module type S15' = S15
+module type S11 = sig val x : int end
+module type S11' = S11
 Line 4, characters 12-13:
-4 | module F15 (X : sig end) : S15' =
+4 | module F11 (X : sig end) : S11' =
                 ^
 Warning 60 [unused-module]: unused module "X".
 
-module F15 : (X : sig end) -> S15'
+module F11 : (X : sig end) -> S11'
 val x : int = 42
 |}]
 
 (* Test 12: Functors whose types don't begin with a normal applicative parameter
    are rejected. *)
-module type S17 = sig
+module type S12 = sig
   type t
   val x : t
 end
 
-module F17_1 : () -> S17 = functor () -> struct
+module F12_1 : () -> S12 = functor () -> struct
   type t = int
   let x = Random.int 42
 end
 
-module G17 = struct
-  include functor F17_1
+module G12 = struct
+  include functor F12_1
 end;;
 [%%expect {|
-module type S17 = sig type t val x : t end
-module F17_1 : () -> S17
+module type S12 = sig type t val x : t end
+module F12_1 : () -> S12
 Line 12, characters 18-23:
-12 |   include functor F17_1
+12 |   include functor F12_1
                        ^^^^^
-Error: The type of this functor is: () -> S17.
+Error: The type of this functor is: () -> S12.
        Its parameter is not a signature.
 |}];;
 
-module F17_2 = functor () (X : S17) -> struct
+module F12_2 = functor () (X : S12) -> struct
   let z : X.t = X.x
 end
 
-module G17_2 = struct
+module G12_2 = struct
   type t = T
   let x : t = T
-  include functor F17_2
+  include functor F12_2
 end;;
 [%%expect {|
-module F17_2 : () (X : S17) -> sig val z : X.t end
+module F12_2 : () (X : S12) -> sig val z : X.t end
 Line 8, characters 18-23:
-8 |   include functor F17_2
+8 |   include functor F12_2
                       ^^^^^
-Error: The type of this functor is: () (X : S17) -> sig val z : X.t end.
+Error: The type of this functor is: () (X : S12) -> sig val z : X.t end.
        Its parameter is not a signature.
 |}];;
 
@@ -525,57 +527,57 @@ Error: This functor creates fresh types when applied.
 |}];;
 
 (* Test 14: Effects happen when they should *)
-let r19 = ref 0
+let r14 = ref 0
 
-module F19 (X : sig val x : int end) = struct
-  let () = r19 := X.x
+module F14 (X : sig val x : int end) = struct
+  let () = r14 := X.x
 end
 
-let () = assert (Int.equal 0 !r19)
+let () = assert (Int.equal 0 !r14)
 
-module M19 = struct
+module M14 = struct
   let x = 42
-  let () = assert (Int.equal 0 !r19)
+  let () = assert (Int.equal 0 !r14)
 
-  include functor F19
+  include functor F14
 
-  let () = assert (Int.equal 42 !r19)
+  let () = assert (Int.equal 42 !r14)
 end
 
-let () = assert (Int.equal 42 !r19);;
+let () = assert (Int.equal 42 !r14);;
 [%%expect{|
-val r19 : int ref = {contents = 0}
-module F19 : (X : sig val x : int end) -> sig end
-module M19 : sig val x : int end
+val r14 : int ref = {contents = 0}
+module F14 : (X : sig val x : int end) -> sig end
+module M14 : sig val x : int end
 |}];;
 
 (* Test 15: Shadowed types *)
-module I20 = struct
+module I15 = struct
   type t = int
 end
 
-module F20 (M : sig
+module F15 (M : sig
     type t = string
   end) =
 struct
   let go (arg : M.t) = print_endline arg
 end
 
-module M20 = struct
-  include I20
+module M15 = struct
+  include I15
 
   type t = string
 
-  include functor F20
+  include functor F15
 end
 
-let () = M20.go 3;;
+let () = M15.go 3;;
 [%%expect{|
-module I20 : sig type t = int end
-module F20 : (M : sig type t = string end) -> sig val go : M.t -> unit end
-module M20 : sig type t = string val go : string -> unit end
+module I15 : sig type t = int end
+module F15 : (M : sig type t = string end) -> sig val go : M.t -> unit end
+module M15 : sig type t = string val go : string -> unit end
 Line 20, characters 16-17:
-20 | let () = M20.go 3;;
+20 | let () = M15.go 3;;
                      ^
 Error: The constant "3" has type "int" but an expression was expected of type
          "string"
@@ -583,7 +585,7 @@ Error: The constant "3" has type "int" but an expression was expected of type
 
 (* Test 16: Check that scraping of result type happens in environment expanded
    with parameter type. *)
-module M21 = struct
+module M16 = struct
   module F (_ : sig end) = struct
     module type S = sig end
   end
