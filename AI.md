@@ -5,6 +5,8 @@ quality of such output can be difficult.  We ask you, the contributor(s), to be
 willing to adapt your workflow accordingly.  The guidelines also apply, or have
 a direct counterpart, with entirely human-produced content.
 
+<!-- Let agents self-apply rules by listing them in AGENTS.md. -->
+
 1. We strive to evaluate contributions based on their merit, not their authors.
 
 2. We ask that you have either written, or read and reviewed yourself,
