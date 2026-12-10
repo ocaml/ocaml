@@ -864,6 +864,8 @@ static void adopt_orphaned_work (void)
 
     temp = f;
     f = f->next;
+    caml_stat_free (temp->first.table);
+    caml_stat_free (temp->last.table);
     caml_stat_free (temp);
   }
 }
