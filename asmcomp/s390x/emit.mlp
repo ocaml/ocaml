@@ -775,7 +775,7 @@ let fundecl fundecl =
   `	.align	8\n`;
   `{emit_symbol fundecl.fun_name}:\n`;
   cfi_startproc ();
-  cfi_val_offset ~reg:15 ~offset:(-cfa_bias);
+  cfi_val_offset ~reg:15 ~offset:(cfa_bias / 8);
 
   (* Dynamic stack checking *)
   let stack_threshold_size = Config.stack_threshold * 8 in (* bytes *)
