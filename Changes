@@ -295,6 +295,11 @@ Working version
    test by Zane Hambly, reports by Stefan Muenzel, KC Sivaramakrishnan,
    Sacha-Élie Ayoun and Michael Bacarella)
 
+- #15327: fix a mark stack overflow, and resulting memory corruption, when a
+  domain with a small major heap marks many large blocks (more than 64
+  fields on 64-bit platforms) from other domains' heaps.
+  (Nick Barnes, review by KC Sivaramakrishnan)
+
 OCaml 5.6.0
 -----------
 
