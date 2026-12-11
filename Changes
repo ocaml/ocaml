@@ -1005,6 +1005,11 @@ OCaml 5.6.0
   (Prakhand Patel, report by KC Sivaramakrishnan, review by Stefan Muenzel
   and Florian Angeletti)
 
+- #15327: fix a mark stack overflow, and resulting memory corruption, when a
+  domain with a small major heap marks many large blocks (more than 64
+  fields on 64-bit platforms) from other domains' heaps.
+  (Nick Barnes, review by KC Sivaramakrishnan)
+
 - #15340: Fix `Complex.pow` to return one for zero to the power of zero,
   and zero for a zero base when the exponent has a positive real part
   and a finite imaginary part.
