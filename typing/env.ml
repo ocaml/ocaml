@@ -316,6 +316,9 @@ module IdTbl =
 
       layer: ('a, 'b) layer;
       (** Symbolic representation of the last (innermost) open, if any. *)
+
+      flags: int;
+      (** Lets [find_same] skip tables, see below. *)
     }
 
     and ('a, 'b) layer =
@@ -344,9 +347,32 @@ module IdTbl =
 
       | Nothing
 
-    let empty = { current = Ident.empty; layer = Nothing }
+    (* Flags: [current] binds a predefined identifier, [current] binds a
+       persistent identifier, a table under [layer] does. *)
+    let predef_here = 1
+    let persistent_here = 2
+    let persistent_below = 4
+
+    let here id =
+      if Ident.is_predef id then predef_here
+      else if Ident.persistent id then persistent_here
+      else 0
+
+    let has flag tbl = tbl.flags land flag <> 0
+
+    let flags_above next =
+      if has (persistent_here lor persistent_below) next
+      then persistent_below
+      else 0
+
+    let empty = { current = Ident.empty; layer = Nothing; flags = 0 }
 
     let add id x tbl =
+      {tbl with current = Ident.add id x tbl.current;
+                flags = tbl.flags lor here id}
+
+    (* A binding that [find_same] may skip *)
+    let add_for_name id x tbl =
       {tbl with current = Ident.add id x tbl.current}
 
     let remove id tbl =
@@ -361,30 +387,39 @@ module IdTbl =
       {
         current = Ident.empty;
         layer = Open {using; root; components; next};
+        flags = flags_above next;
       }
 
     let remove_last_open rt tbl =
       match tbl.layer with
       | Open {root; next; _} when Path.same rt root ->
           { next with current =
-            Ident.fold_all Ident.add tbl.current next.current }
+            Ident.fold_all Ident.add tbl.current next.current;
+            flags = next.flags lor (tbl.flags land lnot persistent_below) }
       | _ ->
           assert false
 
     let map f next =
       {
         current = Ident.empty;
-        layer = Map {f; next}
+        layer = Map {f; next};
+        flags = flags_above next;
       }
 
     let rec find_same id tbl =
-      try Ident.find_same id tbl.current
-      with Not_found as exn ->
-        begin match tbl.layer with
-        | Open {next; _} -> find_same id next
-        | Map {f; next} -> f (find_same id next)
-        | Nothing -> raise exn
-        end
+      let flag = here id in
+      if tbl.flags land flag <> flag then find_same_next id tbl Not_found
+      else
+        try Ident.find_same id tbl.current
+        with Not_found as exn -> find_same_next id tbl exn
+
+    and find_same_next id tbl exn =
+      match tbl.layer with
+      | _ when Ident.persistent id && not (has persistent_below tbl) ->
+          raise exn
+      | Open {next; _} -> find_same id next
+      | Map {f; next} -> f (find_same id next)
+      | Nothing -> raise exn
 
     let rec find_name wrap ~mark name tbl =
       try
@@ -901,8 +936,11 @@ let add_persistent_structure id env =
          affect the environment at all. We should only observe the
          existence of a cmi when accessing components of the module.
          (See #9991). *)
-      if material || not !Clflags.no_alias_deps then
+      if material then
         IdTbl.add id Mod_persistent env.modules
+      else if not !Clflags.no_alias_deps then
+        (* Only needed by name: [find_same_module] does without it. *)
+        IdTbl.add_for_name id Mod_persistent env.modules
       else
         env.modules
     in
