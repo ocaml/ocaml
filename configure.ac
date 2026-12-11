@@ -1088,7 +1088,8 @@ AS_CASE([$ocaml_cc_vendor],
        cxx_extra_warnings="$cc_extra_warnings $warn_error_flag"])],
   [warn_error_flag='-Werror'
   cc_extra_warnings='-Wextra -Wpedantic -pedantic -std=c11'
-  cxx_extra_warnings='-Werror -Wextra -Wpedantic -pedantic'
+  cxx_extra_warnings="-Wno-complain-wrong-lang -Werror -Wextra -Wpedantic \
+-pedantic"
   cc_warnings="-Wall -Wint-conversion -Wstrict-prototypes \
 -Wold-style-definition -Wundef"])
 
