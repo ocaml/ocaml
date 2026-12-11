@@ -165,6 +165,7 @@ Major heap size in {b words} of a Domain.
 (**
 Allocations to the major heap of this Domain in {b words}, since the last major
 slice, including words promoted from the minor heap.
+PLACEHOLDER: DON'T FORGET TO UPDATE DOC IF WE VALIDATE THE APPROACH
 @since 5.3
 *)
 | EV_C_MAJOR_ALLOCATED_WORK
@@ -228,6 +229,7 @@ in the last minor collection.
 Direct allocations to the major heap of this Domain in {b words}, since the
 last major slice. This excludes words promoted from the minor heap, which are
 counted in EV_C_MAJOR_ALLOCATED_WORDS.
+PLACEHOLDER: DON'T FORGET TO UPDATE DOC IF WE VALIDATE THE APPROACH
 @since 5.6
 *)
 | EV_C_MAJOR_SUSPENDED_ALLOCATED_WORDS
@@ -236,6 +238,7 @@ Allocations of this Domain in {b words} that were suspended during a GC
 ramp-up phase, since the last major slice. The major slice paces against
 EV_C_MAJOR_ALLOCATED_WORDS less this counter plus
 EV_C_MAJOR_RESUMED_ALLOCATED_WORDS. Zero outside a ramp-up phase.
+PLACEHOLDER: HANDLE THIS TOO (PROBABLY)
 @since 5.6
 *)
 | EV_C_MAJOR_RESUMED_ALLOCATED_WORDS
@@ -243,6 +246,7 @@ EV_C_MAJOR_RESUMED_ALLOCATED_WORDS. Zero outside a ramp-up phase.
 Allocations of this Domain in {b words} returned by Gc.ramp_down since the
 last major slice. Work suspended during a ramp-up phase and never resumed is
 never collected against.
+PLACEHOLDER: HANDLE THIS TOO (PROBABLY)
 @since 5.6
 *)
 | EV_C_MAJOR_SLICE_SWEEP_WORK

@@ -14,9 +14,16 @@
    program = "${test_build_directory}/test_gc_stats_match.byte";
    all_modules = "test_gc_stats_match.ml";
    ocamlc.byte;
-   arguments = "${test_build_directory}/gc_stats_child.byte";
-   run;
-   check-program-output;
+   {
+     arguments = "${test_build_directory}/gc_stats_child.byte once";
+     run; check-program-output;
+   } {
+     arguments = "${test_build_directory}/gc_stats_child.byte seq 12";
+     run; check-program-output;
+   } {
+     arguments = "${test_build_directory}/gc_stats_child.byte par 12";
+     run; check-program-output;
+   }
  } {
    setup-ocamlopt.byte-build-env;
    program = "${test_build_directory}/gc_stats_child.exe";
@@ -25,9 +32,16 @@
    program = "${test_build_directory}/test_gc_stats_match.exe";
    all_modules = "test_gc_stats_match.ml";
    ocamlopt.byte;
-   arguments = "${test_build_directory}/gc_stats_child.exe";
-   run;
-   check-program-output;
+   {
+     arguments = "${test_build_directory}/gc_stats_child.exe once";
+     run; check-program-output;
+   } {
+     arguments = "${test_build_directory}/gc_stats_child.exe seq 12";
+     run; check-program-output;
+   } {
+     arguments = "${test_build_directory}/gc_stats_child.exe par 12";
+     run; check-program-output;
+   }
  }
 *)
 
@@ -60,6 +74,7 @@ type event_stats = {
   mutable ev_minor_words : int;
   mutable ev_promoted_words : int;
   mutable ev_major_words : int;
+  mutable ev_major_words_direct : int;
   mutable ev_minor_collections : int;
   mutable ev_major_collections : int;
 }
@@ -120,8 +135,8 @@ let run_and_check ~exact child_prog cwd label runparam =
     let env = List.filter (fun s ->
       not (String.length s >= 14 && String.sub s 0 14 = "OCAMLRUNPARAM=")
     ) env in
-    let env = ("OCAMLRUNPARAM=" ^ runparam) :: env in
-    Unix.execve child_prog [| child_prog |] (Array.of_list env)
+    let env = ("OCAMLRUNPARAM=" ^ runparam ^ ",d=16,e=21") :: env in
+    Unix.execve child_prog.(0) child_prog (Array.of_list env)
   end;
 
   (* Parent *)
@@ -150,6 +165,7 @@ let run_and_check ~exact child_prog cwd label runparam =
     ev_minor_words = 0;
     ev_promoted_words = 0;
     ev_major_words = 0;
+    ev_major_words_direct = 0;
     ev_minor_collections = 0;
     ev_major_collections = 0;
   } in
@@ -163,22 +179,31 @@ let run_and_check ~exact child_prog cwd label runparam =
         ev.ev_promoted_words <- ev.ev_promoted_words + value
     | EV_C_MAJOR_ALLOCATED_WORDS ->
         ev.ev_major_words <- ev.ev_major_words + value
+    | EV_C_MAJOR_DIRECT_ALLOCATED_WORDS ->
+        ev.ev_major_words_direct <- ev.ev_major_words_direct + value
     | _ -> ()
   in
 
-  let runtime_end _domain_id _ts phase =
+  let runtime_end domain_id _ts phase =
     let open Runtime_events in
-    match phase with
-    | EV_MINOR ->
-        ev.ev_minor_collections <- ev.ev_minor_collections + 1
-    | EV_MAJOR_GC_CYCLE_DOMAINS ->
-        ev.ev_major_collections <- ev.ev_major_collections + 1
-    | _ -> ()
+    if domain_id = 0 (* same event emitted in all domain ids *) then
+      match phase with
+      | EV_MINOR ->
+          ev.ev_minor_collections <- ev.ev_minor_collections + 1
+      | EV_MAJOR_GC_CYCLE_DOMAINS ->
+          ev.ev_major_collections <- ev.ev_major_collections + 1
+      | _ -> ()
+  in
+
+  let lost_events d n =
+    Printf.printf "LOST EVENTS (domain %d, %d words)\n" d n;
+    exit 1
   in
 
   let callbacks = Runtime_events.Callbacks.create
     ~runtime_counter
     ~runtime_end
+    ~lost_events
     ()
   in
 
@@ -209,10 +234,13 @@ let run_and_check ~exact child_prog cwd label runparam =
       true
   in
 
+  let major_words_direct = gc_stats.major_words - gc_stats.promoted_words in
+
   let ok =
     check "minor_words" gc_stats.minor_words ev.ev_minor_words
     && check "promoted_words" gc_stats.promoted_words ev.ev_promoted_words
     && check "major_words" gc_stats.major_words ev.ev_major_words
+    && check "major_words_direct" major_words_direct ev.ev_major_words_direct
     && check "minor_collections" gc_stats.minor_collections
          ev.ev_minor_collections
     && check "major_collections" gc_stats.major_collections
@@ -224,12 +252,14 @@ let run_and_check ~exact child_prog cwd label runparam =
     Printf.printf "  minor_words=%d\n" gc_stats.minor_words;
     Printf.printf "  promoted_words=%d\n" gc_stats.promoted_words;
     Printf.printf "  major_words=%d\n" gc_stats.major_words;
+    Printf.printf "  major_words_direct (computed)=%d\n" major_words_direct;
     Printf.printf "  minor_collections=%d\n" gc_stats.minor_collections;
     Printf.printf "  major_collections=%d\n" gc_stats.major_collections;
     Printf.printf "\n[%s] Runtime events:\n" label;
     Printf.printf "  minor_words=%d\n" ev.ev_minor_words;
     Printf.printf "  promoted_words=%d\n" ev.ev_promoted_words;
     Printf.printf "  major_words=%d\n" ev.ev_major_words;
+    Printf.printf "  major_words_direct=%d\n" ev.ev_major_words_direct;
     Printf.printf "  minor_collections=%d\n" ev.ev_minor_collections;
     Printf.printf "  major_collections=%d\n" ev.ev_major_collections
   end;
@@ -241,7 +271,7 @@ let () =
     exit 2
   end;
 
-  let child_prog = Sys.argv.(1) in
+  let child_prog = Array.sub Sys.argv 1 (Array.length Sys.argv - 1) in
   let cwd = Sys.getcwd () in
 
   (* Check both the default runtime shutdown and the cleanup_on_exit (c=1)

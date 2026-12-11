@@ -47,6 +47,13 @@ Working version
   having weaker alignment constraints.
   (Stéphane Glondu)
 
+- #15497: Keep the count of major allocated words counts for which no
+  EV_C_MAJOR_ALLOCATED_WORDS or EV_C_MAJOR_DIRECT_ALLOCATED_WORDS
+  runtime events were emitted to avoid flooding, and emit grouped
+  catch-up events at domain termination and at each major GC, so that
+  the event traces contains the full count of major allocations.
+  (Benjamin Canou, review by ????)
+
 ### Code generation and optimizations:
 
 - #14980: Emit direct assembly for `Atomic.exchange` and

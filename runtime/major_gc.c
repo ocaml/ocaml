@@ -1014,6 +1014,12 @@ update_major_slice_work(intnat howmuch,
   dom_st->current_ramp_up_allocated_words_diff +=
     dom_st->allocated_words_suspended;
 
+  if (!log_events) {
+    dom_st->delayed_allocated_words +=
+      dom_st->allocated_words;
+    dom_st->delayed_allocated_words_direct +=
+      dom_st->allocated_words_direct;
+  }
   dom_st->allocated_words = 0;
   dom_st->allocated_words_direct = 0;
   dom_st->allocated_words_suspended = 0;
@@ -2114,6 +2120,15 @@ static void stw_try_cycle_all_domains(
   CAML_EV_COUNTER(EV_C_MAJOR_HEAP_LARGE_BLOCKS,
                   (uintnat)local_stats.large_blocks);
 
+  /* TODO: factor this out in a function */
+  /* Flush delayed allocation counts */
+  CAML_EV_COUNTER(EV_C_MAJOR_ALLOCATED_WORDS,
+                  domain->delayed_allocated_words);
+  CAML_EV_COUNTER(EV_C_MAJOR_DIRECT_ALLOCATED_WORDS,
+                  domain->delayed_allocated_words_direct);
+  domain->delayed_allocated_words = 0;
+  domain->delayed_allocated_words_direct = 0;
+  
   domain->sweeping_done = 0;
   domain->marking_done = 0;
 
@@ -2645,6 +2660,10 @@ void caml_finish_marking (void)
     Caml_state->stat_major_words += Caml_state->allocated_words;
     Caml_state->current_ramp_up_allocated_words_diff +=
       Caml_state->allocated_words_suspended;
+    Caml_state->delayed_allocated_words +=
+      Caml_state->allocated_words;
+    Caml_state->delayed_allocated_words_direct +=
+      Caml_state->allocated_words_direct;
     Caml_state->allocated_words = 0;
     Caml_state->allocated_words_direct = 0;
     Caml_state->allocated_words_suspended = 0;
