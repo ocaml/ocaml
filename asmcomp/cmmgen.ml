@@ -1130,12 +1130,12 @@ and transl_prim_2 env p arg1 arg2 dbg =
   | Preperform ->
       bind "eff" (transl env arg1) (fun eff ->
         bind "k" (transl env arg2) (fun k ->
-          let load sym =
-            Cop(mk_load_mut Word_int, [Cconst_symbol (sym, dbg)], dbg) in
+          (* [Is_young_in_domain k], as in runtime/caml/minor_gc.h *)
+          let field f = Cop(Cdomain_field f, [], dbg) in
           let young =
             Cop(Cand,
-                [Cop(Ccmpa Cgt, [k; load "caml_minor_heaps_start"], dbg);
-                 Cop(Ccmpa Clt, [k; load "caml_minor_heaps_end"], dbg)],
+                [Cop(Ccmpa Cgt, [k; field Domainstate.Domain_young_start], dbg);
+                 Cop(Ccmpa Clt, [k; field Domainstate.Domain_young_end], dbg)],
                 dbg)
           in
           let reperform k =

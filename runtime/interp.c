@@ -1371,7 +1371,7 @@ do_resume: {
     Instruct(REPERFORMTERM): {
       value eff = accu;
       value cont = sp[0];
-      if (!Is_young(cont)) {
+      if (!Is_young_in_domain(cont)) {
         sp -= 1;
         sp[0] = eff;
         Setup_for_c_call;

@@ -86,6 +86,12 @@ CAMLextern void caml_minor_collection (void);
 #endif
 
 #ifdef CAML_INTERNALS
+/* [v] is in the minor heap of this domain. [Preperform] in
+   asmcomp/cmmgen.ml emits the same test. */
+#define Is_young_in_domain(v) \
+  ((char *)(v) > (char *)Caml_state->young_start && \
+   (char *)(v) < (char *)Caml_state->young_end)
+
 extern void caml_set_minor_heap_size (asize_t); /* size in bytes */
 extern void caml_empty_minor_heap_no_major_slice_from_stw
   (caml_domain_state* domain, void* unused, int participating_count,
