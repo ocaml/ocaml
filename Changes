@@ -163,6 +163,12 @@ Working version
 
 ### Bug fixes:
 
+- #14419: unmarshalling large values could make the major heap grow
+  without bound in programs that do not allocate in the minor heap: request
+  a major slice when unmarshalling allocates directly in the major heap, as
+  caml_alloc_shr does.
+  (Edwin Török and Alain Frisch, report by Edwin Török)
+
 - #15378, #15379, #15465: Unix.getpwnam, getpwuid, getgrnam and getgrgid
   raise Not_found when glibc reports a missing entry with ENOENT.
   Unix.getgrnam and getgrgid use a buffer limit of 1 MiB instead of 64 KiB.
