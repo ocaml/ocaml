@@ -161,7 +161,7 @@ let run_and_check ~exact child_prog cwd label runparam =
         ev.ev_minor_words <- ev.ev_minor_words + value
     | EV_C_MINOR_PROMOTED_WORDS ->
         ev.ev_promoted_words <- ev.ev_promoted_words + value
-    | EV_C_MAJOR_ALLOCATED_WORDS ->
+    | EV_C_MAJOR_ALLOCATED_WORDS_ON_HEAP ->
         ev.ev_major_words <- ev.ev_major_words + value
     | _ -> ()
   in
