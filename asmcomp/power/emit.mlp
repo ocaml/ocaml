@@ -563,7 +563,7 @@ module BR = Branch_relaxation.Make (struct
     | Lop(Iintoffloat) -> if big_endian then 3 else 2
     | Lop(Iopaque) -> 0
     | Lop(Ispecific _) -> 1
-    | Lop(Idls_get) -> 1
+    | Lop(Idomain_field _) -> 1
     | Lop(Iatomic_fetch_add) -> 7
     | Lop(Iatomic_exchange) -> 6
     | Lop(Iatomic_compare_exchange) -> 8
@@ -996,8 +996,8 @@ let emit_instr env i =
     | Lop(Ispecific sop) ->
         let instr = name_for_specific sop in
         `	{emit_string instr}	{emit_reg i.res.(0)}, {emit_reg i.arg.(0)}, {emit_reg i.arg.(1)}, {emit_reg i.arg.(2)}\n`
-    | Lop (Idls_get) ->
-        let offset = Domainstate.(idx_of_field Domain_dls_root) * 8 in
+    | Lop(Idomain_field f) ->
+        let offset = Domainstate.idx_of_field f * 8 in
         `	ld	{emit_reg i.res.(0)}, {emit_int offset}(30)\n`
     | Lop (Iatomic_exchange) ->
         (* arg.(0)  address of the atomic

@@ -22,3 +22,5 @@ type t =
 #undef DOMAIN_STATE
 
 val idx_of_field : t -> int
+
+val name_of_field : t -> string

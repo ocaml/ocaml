@@ -36,3 +36,8 @@ let idx_of_field =
   | Domain_##name -> idx__##name
 #include "caml/domain_state.tbl"
 #undef DOMAIN_STATE
+
+let name_of_field = function
+#define DOMAIN_STATE(type, name) | Domain_##name -> #name
+#include "caml/domain_state.tbl"
+#undef DOMAIN_STATE

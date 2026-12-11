@@ -544,7 +544,7 @@ module Size = struct
     | Lop (Ispecific (Ibswap _)) -> 1
     | Lop (Ispecific Imove32) -> 1
     | Lop (Ispecific (Isignext _)) -> 1
-    | Lop (Idls_get) -> 1
+    | Lop(Idomain_field _) -> 1
     | Lop (Iatomic_fetch_add) -> 5
     | Lop (Iatomic_exchange) -> 4
     | Lop (Iatomic_compare_exchange) -> 8
@@ -1054,8 +1054,8 @@ let emit_instr env i =
         end
     | Lop(Ispecific(Isignext size)) ->
         `	sbfm	{emit_reg i.res.(0)}, {emit_reg i.arg.(0)}, #0, #{emit_int (size - 1)}\n`
-    | Lop(Idls_get) ->
-        let offset = Domainstate.(idx_of_field Domain_dls_root) * 8 in
+    | Lop(Idomain_field f) ->
+        let offset = Domainstate.idx_of_field f * 8 in
         `	ldr	{emit_reg i.res.(0)}, [{emit_reg reg_domain_state_ptr}, {emit_int offset}]\n`
     | Lop(Iatomic_exchange) ->
         (* arg.(0)   address of the atomic

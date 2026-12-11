@@ -926,7 +926,7 @@ and transl_prim_1 env p arg dbg =
          [Cconst_symbol ("caml_perform", dbg); eff; cont],
          dbg))
   | Pdls_get ->
-      Cop(Cdls_get, [transl env arg], dbg)
+      Cop(Cdomain_field Domainstate.Domain_dls_root, [transl env arg], dbg)
   | Ppoll ->
     (Csequence (remove_unit (transl env arg),
                 return_unit dbg (Cop(Cpoll, [], dbg))))

@@ -148,8 +148,9 @@ let wrap_entry_exit expr =
           ( ( Calloc | Caddi | Csubi | Cmuli | Cdivi | Cmodi | Cand | Cmulhi
             | Cor | Cxor | Clsl | Clsr | Casr | Caddv | Cadda | Cnegf | Cabsf
             | Caddf | Csubf | Cmulf | Cdivf | Cfloatofint | Cintoffloat
-            | Ccheckbound | Copaque | Cdls_get | Cpoll | Capply _ | Cextcall _
-            | Cload _ | Cstore _ | Ccmpi _ | Ccmpa _ | Ccmpf _ | Craise _
+            | Ccheckbound | Copaque | Cdomain_field _ | Cpoll | Capply _
+            | Cextcall _ | Cload _ | Cstore _ | Ccmpi _ | Ccmpa _ | Ccmpf _
+            | Craise _
             | Catomic_fetch_add | Catomic_exchange | Catomic_compare_exchange ),
             _,
             _ )
@@ -296,8 +297,8 @@ let instrument body =
         ( (( Capply _ | Caddi | Calloc | Csubi | Cmuli | Cmulhi | Cdivi | Cmodi
            | Cand | Cor | Cxor | Clsl | Clsr | Casr | Caddv | Cadda | Cnegf
            | Cabsf | Caddf | Csubf | Cmulf | Cdivf | Cfloatofint | Cintoffloat
-           | Ccheckbound | Copaque | Cdls_get | Cpoll | Cextcall _ | Ccmpi _
-           | Ccmpa _ | Ccmpf _ ) as op),
+           | Ccheckbound | Copaque | Cdomain_field _ | Cpoll | Cextcall _
+           | Ccmpi _ | Ccmpa _ | Ccmpf _ ) as op),
           es,
           dbg_none ) ->
       Cop (op, List.map aux es, dbg_none)
