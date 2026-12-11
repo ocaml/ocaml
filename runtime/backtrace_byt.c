@@ -306,7 +306,7 @@ code_t caml_next_frame_pointer(value* stack_high, value ** sp,
     if (Is_long(*spv)) continue;
     p = (code_t*) spv;
     if((code_t*)&Trap_pc(stack_high + *trap_spoff) == p) {
-      *trap_spoff = Trap_link(stack_high + *trap_spoff);
+      *trap_spoff = Long_val(Trap_link(stack_high + *trap_spoff));
       continue;
     }
 
