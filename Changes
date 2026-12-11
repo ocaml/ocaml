@@ -163,6 +163,10 @@ Working version
 
 ### Bug fixes:
 
+- #15364: Memprof could assert when a profile was discarded during an
+  entries transfer.
+  (Kausik Muthukumar)
+
 - #15378, #15379, #15465: Unix.getpwnam, getpwuid, getgrnam and getgrgid
   raise Not_found when glibc reports a missing entry with ENOENT.
   Unix.getgrnam and getgrgid use a buffer limit of 1 MiB instead of 64 KiB.
