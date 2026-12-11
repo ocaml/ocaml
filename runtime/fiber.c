@@ -730,6 +730,7 @@ CAMLexport value caml_continuation_refresh (value cont)
   CAMLassert(!Is_young(cont));
   nk = caml_alloc_1(Cont_tag, Val_ptr(NULL));
   Field(nk, 0) = caml_continuation_use_noexc(cont);
+  CAMLassert(Ptr_val(Field(nk, 0)) != NULL);
   CAMLreturn(nk);
 }
 
