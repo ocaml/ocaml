@@ -1421,17 +1421,14 @@ let signatures env ~mark sig1 sig2 =
   let direction = Directionality.unknown ~mark in
   gen_signatures env ~direction sig1 sig2
 
-let gen_include_functor_signatures env ~direction sig1 sig2 =
+let include_functor_signatures env ~mark:mark sig1 sig2 =
+  let direction = Directionality.strictly_positive ~mark ~both:true in
   match
     include_functor_signatures ~core:core_inclusion ~loc:Location.none env
       ~direction Subst.identity sig1 sig2 Shape.dummy_mod
   with
   | Ok sg_id_cc -> sg_id_cc
   | Error reason -> raise (Error (env, In_Include_functor reason))
-
-let include_functor_signatures env ~mark:mark sig1 sig2 =
-  let direction = Directionality.unknown ~mark in
-  gen_include_functor_signatures env ~direction sig1 sig2
 
 let check_implementation env impl intf =
   let direction =
