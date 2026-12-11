@@ -974,8 +974,8 @@ static void renormalize_counters_from_stw_single (void)
   }
 }
 
-/* TODO find the right value for sigma. */
-static double pp_sigma = 4.0;
+/* Measurements on various machines give various values from 4 to 8. */
+static double pp_sigma = 6.0;
 
 /* Mutex to protect the following variables from concurrent updates. */
 static caml_plat_mutex pp_lock = CAML_PLAT_MUTEX_INITIALIZER;
@@ -2293,6 +2293,8 @@ static void major_collection_slice(intnat howmuch,
   uintnat saved_major_cycle = caml_major_cycles_completed;
   intnat budget;
 
+  CAML_EV_BEGIN(EV_MAJOR);
+
   int log_events = mode != Slice_opportunistic ||
                    (atomic_load_relaxed(&caml_verb_gc) &
                     CAML_GC_MSG_SLICESIZE);
@@ -2573,6 +2575,7 @@ mark_again:
       }
     }
   }
+  CAML_EV_END(EV_MAJOR);
 }
 
 void caml_opportunistic_major_collection_slice(intnat howmuch)

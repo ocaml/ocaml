@@ -2130,10 +2130,8 @@ void caml_poll_gc_work(void)
   }
 
   if (d->requested_major_slice || d->requested_global_major_slice) {
-    CAML_EV_BEGIN(EV_MAJOR);
     d->requested_major_slice = 0;
     caml_major_collection_slice(AUTO_TRIGGERED_MAJOR_SLICE);
-    CAML_EV_END(EV_MAJOR);
   }
 
   if (d->requested_global_major_slice) {
