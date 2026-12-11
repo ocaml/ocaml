@@ -165,7 +165,7 @@ Working version
 
 - #15477: Fix a crash when an effect handler declines an effect after a
   minor GC has promoted its continuation.
-  (KC Sivaramakrishnan, review by ???)
+  (KC Sivaramakrishnan, review by Tim McGilchrist)
 
 - #15378, #15379, #15465: Unix.getpwnam, getpwuid, getgrnam and getgrgid
   raise Not_found when glibc reports a missing entry with ENOENT.
