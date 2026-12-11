@@ -974,8 +974,8 @@ static void renormalize_counters_from_stw_single (void)
   }
 }
 
-/* TODO find the right value for sigma. */
-static double pp_sigma = 4.0;
+/* Measurements on various machines give various values from 4 to 8. */
+static double pp_sigma = 6.0;
 
 /* Mutex to protect the following variables from concurrent updates. */
 static caml_plat_mutex pp_lock = CAML_PLAT_MUTEX_INITIALIZER;
