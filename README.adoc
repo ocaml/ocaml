@@ -47,7 +47,7 @@ Standard ML and a feature-rich, class-based object system.
 OCaml comprises two compilers. One generates bytecode which is then
 interpreted by a C program. This compiler runs quickly, generates
 compact code with moderate memory requirements, and is portable to
-many 32 or 64 bit platforms. Performance of generated programs is
+many 64 bit platforms. Performance of generated programs is
 quite good for a bytecoded implementation.  This compiler can be used
 either as a standalone, batch-oriented compiler that produces
 standalone programs, or as an interactive REPL system.
