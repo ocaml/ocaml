@@ -16,14 +16,58 @@
 (* Construction of the interference graph.
    Annotate pseudoregs with interference lists and preference lists. *)
 
-module IntPairSet =
-  Set.Make(struct
-    type t = int * int
-    let compare ((a1,b1) : t) (a2,b2) =
-      match compare a1 a2 with
-        | 0 -> compare b1 b2
-        | c -> c
-  end)
+(* The edges of the interference graph: a set of unordered pairs of
+   register stamps.  A pair is identified by its index in the enumeration
+   of all pairs.  The indices below the capacity of a bit vector are stored
+   there; the others go to a hash set.  The bit vector is bounded so that it
+   stays small: it would otherwise be quadratic in the number of
+   registers. *)
+module Edge_set = struct
+  type t =
+    { dense : Bitvector.t;
+      sparse : unit Numbers.Int.Tbl.t }
+
+  (* The pairs of stamps below this bound are stored in the bit vector,
+     which then takes at most 64 kilobytes. *)
+  let max_dense_stamps = 1024
+
+  (* The index of the pair [i], [j], which must be different and
+     non-negative: the pairs are ordered by their larger element, then by
+     their smaller one. *)
+  let[@inline] index i j =
+    let lo, hi = if i < j then i, j else j, i in
+    hi * (hi - 1) / 2 + lo
+
+  (* [index] does not overflow on stamps below this bound. *)
+  let max_stamps = 1 lsl ((Sys.int_size - 1) / 2)
+
+  let create num_stamps =
+    if num_stamps > max_stamps then
+      Misc.fatal_error "Interf.build_graph: too many registers";
+    let size = Int.min num_stamps max_dense_stamps in
+    (* The pairs of stamps below [size] are exactly those that come
+       before the first pair involving [size], which is [0], [size]. *)
+    { dense = Bitvector.create (index 0 size);
+      sparse = Numbers.Int.Tbl.create 16 }
+
+  let mem edges i j =
+    let k = index i j in
+    if k < Bitvector.capacity edges.dense then
+      Bitvector.mem edges.dense k
+    else
+      Numbers.Int.Tbl.mem edges.sparse k
+
+  (* Add the edge between [i] and [j], which must be different.
+     Return [false] if it was already present. *)
+  let add edges i j =
+    let k = index i j in
+    if k < Bitvector.capacity edges.dense then
+      not (Bitvector.mem edges.dense k) &&
+      (Bitvector.add edges.dense k; true)
+    else
+      not (Numbers.Int.Tbl.mem edges.sparse k) &&
+      (Numbers.Int.Tbl.add edges.sparse k (); true)
+end
 
 open Reg
 open Mach
@@ -32,18 +76,16 @@ let build_graph fundecl =
 
   (* The interference graph is represented in two ways:
      - by adjacency lists for each register
-     - by a sparse bit matrix (a set of pairs of register stamps) *)
+     - by the set of its edges (see [Edge_set]) *)
 
-  let mat = ref IntPairSet.empty in
+  let edges = Edge_set.create (Reg.num_registers()) in
 
   (* Record an interference between two registers *)
   let add_interf ri rj =
     if Proc.register_class ri = Proc.register_class rj then begin
       let i = ri.stamp and j = rj.stamp in
       if i <> j then begin
-        let p = if i < j then (i, j) else (j, i) in
-        if not(IntPairSet.mem p !mat) then begin
-          mat := IntPairSet.add p !mat;
+        if Edge_set.add edges i j then begin
           if ri.loc = Unknown then begin
             ri.interf <- rj :: ri.interf;
             if not rj.spill then ri.degree <- ri.degree + 1
@@ -147,8 +189,7 @@ let build_graph fundecl =
     if i <> j
     && r1.loc = Unknown
     && Proc.register_class r1 = Proc.register_class r2
-    && (let p = if i < j then (i, j) else (j, i) in
-        not (IntPairSet.mem p !mat))
+    && not (Edge_set.mem edges i j)
     then r1.prefer <- (r2, weight) :: r1.prefer
   in
 

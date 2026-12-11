@@ -146,6 +146,12 @@ Working version
    comparison.
   (Florian Angeletti, review by Stefan Muenzel)
 
+- #15473: Interf: store the edges of the interference graph in a bit vector,
+  with a hash table for functions with very many registers, instead of a
+  persistent set of pairs. This speeds up native compilation of large
+  files by about 5%. Add a small `Bitvector` module to utils.
+  (Hugo Heuzard)
+
 ### Build system:
 
 - #10837: Build native-code compilers on FreeBSD/powerpc64le and
