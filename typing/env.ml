@@ -421,6 +421,9 @@ module IdTbl =
       | Map {f; next} -> f (find_same id next)
       | Nothing -> raise exn
 
+    let may_find_persistent tbl =
+      has (persistent_here lor persistent_below) tbl
+
     let rec find_name wrap ~mark name tbl =
       try
         let (id, desc) = Ident.find_name name tbl.current in
@@ -900,11 +903,10 @@ let get_current_unit = Current_unit.get
 let get_current_unit_name = Current_unit.Name.get
 
 let find_same_module id tbl =
-  match IdTbl.find_same id tbl with
-  | x -> x
-  | exception Not_found
-    when Ident.persistent id && not (Current_unit.Name.is_ident id) ->
-      Mod_persistent
+  if Ident.persistent id && not (Current_unit.Name.is_ident id) then
+    if not (IdTbl.may_find_persistent tbl) then Mod_persistent
+    else try IdTbl.find_same id tbl with Not_found -> Mod_persistent
+  else IdTbl.find_same id tbl
 
 let find_name_module ~mark name tbl =
   match IdTbl.find_name wrap_module ~mark name tbl with
@@ -1385,7 +1387,7 @@ let find_shape env (ns : Shape.Sig_component_kind.t) id =
       | Val_unbound _ -> raise Not_found
       end
   | Module ->
-      begin match IdTbl.find_same id env.modules with
+      begin match find_same_module id env.modules with
       | Mod_local { mda_shape; _ } -> mda_shape
       | Mod_persistent -> Shape.for_persistent_unit (Ident.name id)
       | Mod_unbound _ ->
@@ -1394,9 +1396,6 @@ let find_shape env (ns : Shape.Sig_component_kind.t) id =
              [find_shape] is only ever called after the environment gets
              properly populated. *)
           assert false
-      | exception Not_found
-        when Ident.persistent id && not (Current_unit.Name.is_ident id) ->
-          Shape.for_persistent_unit (Ident.name id)
       end
   | Module_type ->
       (IdTbl.find_same id env.modtypes).mtda_shape
