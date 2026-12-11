@@ -1183,15 +1183,17 @@ update_major_slice_work (intnat howmuch,
     CAML_EV_COUNTER(EV_C_MAJOR_ALLOCATED_WORDS_ON_HEAP, my_alloc_on);
     CAML_EV_COUNTER(EV_C_MAJOR_ALLOCATED_WORDS_OFF_HEAP, my_alloc_off);
     CAML_EV_COUNTER(EV_C_MAJOR_DIRECT_ALLOCATED_AWU,
-                    my_alloc_direct_awu);
+                    (uint64_t) my_alloc_direct_awu);
     CAML_EV_COUNTER(EV_C_MAJOR_SUSPENDED_AWU,
-                    my_alloc_suspended_awu);
+                    (uint64_t) my_alloc_suspended_awu);
     CAML_EV_COUNTER(EV_C_MAJOR_RESUMED_AWU,
-                    my_alloc_resumed_awu);
-    CAML_EV_COUNTER(EV_C_MAJOR_ALLOC_AWU, alloc_counter_awu);
-    CAML_EV_COUNTER(EV_C_MAJOR_WORK_AWU, work_counter_awu);
-    CAML_EV_COUNTER(EV_C_MAJOR_SLICE_TARGET_AWU, d->slice_target_awu);
-    CAML_EV_COUNTER(EV_C_MAJOR_SLICE_BUDGET_AWU, d->slice_budget_awu);
+                    (uint64_t) my_alloc_resumed_awu);
+    CAML_EV_COUNTER(EV_C_MAJOR_ALLOC_AWU, (uint64_t) alloc_counter_awu);
+    CAML_EV_COUNTER(EV_C_MAJOR_WORK_AWU, (uint64_t) work_counter_awu);
+    CAML_EV_COUNTER(EV_C_MAJOR_SLICE_TARGET_AWU,
+                    (uint64_t) d->slice_target_awu);
+    CAML_EV_COUNTER(EV_C_MAJOR_SLICE_BUDGET_AWU,
+                    (uint64_t) d->slice_budget_awu);
   }
 }
 
