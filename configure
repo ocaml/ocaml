@@ -19811,6 +19811,8 @@ fi ;; #(
     has_native_backend=yes; arch=amd64; system=cygwin ;; #(
   riscv64-*-linux*) :
     has_native_backend=yes; arch=riscv; model=riscv64; system=linux ;; #(
+  *-*-linux*) :
+    system=linux ;; #(
   x86_64-*-gnu*) :
     has_native_backend=yes; arch=amd64; system=gnu ;; #(
   aarch64-*-none|arm64-*-none|aarch64-*-elf*|arm64-*-elf*) :
