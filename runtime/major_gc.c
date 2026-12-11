@@ -959,8 +959,8 @@ static void renormalize_counters_from_stw_single (void)
     alloc_awu_at_phase_start[pp_sweep] -= shift;
     alloc_awu_at_phase_start[pp_mark] -= shift;
     alloc_awu_at_phase_start[pp_ephe] -= shift;
-    work_counter_awu -= shift;
-    alloc_counter_awu -= shift;
+    work_counter_awu = work_counter_awu - shift;
+    alloc_counter_awu = alloc_counter_awu - shift;
     work_counter_min_before_mark -= shift;
     caml_gc_log("renormalize counters; new values: "
                 "%.2f start[sweep]; %.2f start[mark]; %.2f start[ephe]; "
