@@ -2669,10 +2669,10 @@ module SArg = struct
 
   let make_prim p args = Lprim (p, args, Loc_unknown)
 
-  let make_offset arg n =
+  let make_negative_offset arg n =
     match n with
     | 0 -> arg
-    | _ -> Lprim (Poffsetint n, [ arg ], Loc_unknown)
+    | _ -> Lprim (Poffsetint (-n), [ arg ], Loc_unknown)
 
   let bind arg body =
     let newvar, newarg =
@@ -2688,7 +2688,14 @@ module SArg = struct
 
   let make_isout h arg = Lprim (Pisout, [ h; arg ], Loc_unknown)
 
+  (* Pisout is unsigned comparison *)
+  let make_large_isout ~low ~high arg =
+    make_isout (make_const (high-low)) (make_negative_offset arg low)
+
   let make_isin h arg = Lprim (Pnot, [ make_isout h arg ], Loc_unknown)
+
+  let make_large_isin ~low ~high arg =
+    make_isin (make_const (high-low)) (make_negative_offset arg low)
 
   let make_is_nonzero arg =
     if !Clflags.native_code then
@@ -2820,16 +2827,6 @@ let reintroduce_fail sw =
 
 module Switcher = Switch.Make (SArg)
 open Switch
-
-let rec last def = function
-  | [] -> def
-  | [ (x, _) ] -> x
-  | _ :: rem -> last def rem
-
-let get_edges ~low ~high l =
-  match l with
-  | [] -> (low, high)
-  | (x, _) :: _ -> (x, last high l)
 
 (** [as_interval_canfail fail ~low ~high] takes a sorted list of
     (integer key, action) pairs, for example
@@ -2976,14 +2973,13 @@ let sort_int_lambda_list l =
 
 let as_interval fail ?(low = min_int) ?(high = max_int) l =
   let l = sort_int_lambda_list l in
-  ( get_edges ~low ~high l,
-    match fail with
-    | None -> as_interval_nofail l
-    | Some act -> as_interval_canfail act ~low ~high l )
+  match fail with
+  | None -> as_interval_nofail l
+  | Some act -> as_interval_canfail act ~low ~high l
 
 let call_switcher loc fail arg ?low ?high int_lambda_list =
-  let edges, (cases, actions) = as_interval fail ?low ?high int_lambda_list in
-  Switcher.zyva loc edges arg cases actions
+  let cases, actions = as_interval fail ?low ?high int_lambda_list in
+  Switcher.zyva loc arg cases actions
 
 let rec list_as_pat = function
   | [] -> fatal_error "Matching.list_as_pat"
@@ -3433,9 +3429,9 @@ let combine_constructor loc arg pat_env cstr partial ctx def actions =
   | _ ->
     combine_regular_constructor loc arg cstr partial ctx def actions
 
-let make_test_sequence_variant_constant fail arg int_lambda_list =
-  let _, (cases, actions) = as_interval fail int_lambda_list in
-  Switcher.test_sequence arg cases actions
+let make_test_sequence_variant_constant loc fail arg int_lambda_list =
+  let cases, actions = as_interval fail int_lambda_list in
+  Switcher.zyva loc arg cases actions
 
 let call_switcher_variant_constant loc fail arg int_lambda_list =
   call_switcher loc fail arg int_lambda_list
@@ -3490,7 +3486,7 @@ let combine_variant loc row arg partial ctx def (tag_lambda_list, total1, _pats)
         | [ (_, act1) ], [ (_, act2) ] when fail = None ->
             test_int_or_block arg act1 act2
         | _, [] -> (
-            let lam = make_test_sequence_variant_constant fail arg consts in
+            let lam = make_test_sequence_variant_constant loc fail arg consts in
             (* PR#11587: Switcher.test_sequence expects integer inputs, so
                if the type allows pointers we must filter them away. *)
             match fail with

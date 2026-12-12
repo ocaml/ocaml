@@ -1618,9 +1618,14 @@ struct
 
   let make_const i =  Cconst_int (i, Debuginfo.none)
   let make_prim p args = Cop (p,args, Debuginfo.none)
-  let make_offset arg n = add_const arg n Debuginfo.none
+  let make_negative_offset arg n = add_const arg (-n) Debuginfo.none
   let make_isout h arg = Cop (Ccmpa Clt, [h ; arg], Debuginfo.none)
   let make_isin h arg = Cop (Ccmpa Cge, [h ; arg], Debuginfo.none)
+
+  (* Unsupported: SArgBlocks must only be used on positive integers *)
+  let make_large_isout ~low:_ ~high:_ _arg =assert false
+  let make_large_isin ~low:_ ~high:_ _arg = assert false
+
   let make_is_nonzero arg = arg
   let arg_as_test arg = arg
   let make_if cond ifso ifnot =
@@ -1735,7 +1740,6 @@ let transl_int_switch dbg arg low high cases default = match cases with
       (fun a ->
         SwitcherBlocks.zyva
           dbg
-          (low,high)
           a
           (Array.of_list inters) store)
 
@@ -1770,7 +1774,6 @@ let transl_switch_clambda loc arg index cases =
         (fun a ->
            SwitcherBlocks.zyva
              loc
-             (0,n_index-1)
              a
              (Array.of_list inters) store)
 
