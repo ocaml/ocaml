@@ -55,6 +55,13 @@ let rec select_addr exp =
           (Ascale(e, mult), n * mult)
       | _ -> default
       end
+  | Cop(Cmuli, [arg; Cconst_int((3|5|9 as mult), _)], _)
+  | Cop(Cmuli, [Cconst_int((3|5|9 as mult), _); arg], _) ->
+      begin match select_addr arg with
+      | (Alinear (Cvar _ as e), n) when Misc.no_overflow_mul n mult ->
+          (Ascaledadd(e, e, mult - 1), n * mult)
+      | _ -> default
+      end
   | Cop((Caddi | Caddv | Cadda), [arg1; arg2], _) ->
       begin match (select_addr arg1, select_addr arg2) with
           ((Alinear e1, n1), (Alinear e2, n2))
@@ -219,6 +226,12 @@ method! select_operation op args dbg =
         (Iindexed _, _)
       | (Iindexed2 0, _) -> super#select_operation op args dbg
       | (addr, arg) -> (Ispecific(Ilea addr), [arg])
+      end
+  (* Recognize multiplication by 3, 5 or 9 as LEA *)
+  | Cmuli ->
+      begin match self#select_addressing Word_int (Cop(op, args, dbg)) with
+      | (Iindexed2scaled _ as addr, arg) -> (Ispecific(Ilea addr), [arg])
+      | _ -> super#select_operation op args dbg
       end
   (* Recognize float arithmetic with memory. *)
   | Caddf ->
