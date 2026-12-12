@@ -38,5 +38,6 @@ let _ =
   Gc.full_major ();
   let n = major_collections () in
   ignore (make 24);
+  ignore (make 20);
   assert ((major_collections ()) > n);
   print_endline "sleep OK"

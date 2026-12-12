@@ -31,3 +31,17 @@ depend:
 
 .PHONY: .depend
 include .depend
+
+.PHONY: check
+check:
+	sed -n -e '/ev_lifecycle;/,/ev_runtime_counter/s/.*\(EV_.*\),.*/\1/p' \
+	    <../../runtime/caml/runtime_events.h >tmp-check-events-1
+	sed -n -e '/runtime_phase/,/lifecycle/s/.*\(EV_.*\).*/\1/p' \
+	    <runtime_events.mli >tmp-check-events-2
+	sed -n -e '/runtime_counter/,/runtime_phase/s/.*|.*\(EV_.*\).*/\1/p' \
+	    <runtime_events.mli >>tmp-check-events-2
+	diff -u tmp-check-events-1 tmp-check-events-2
+	rm -f tmp-check-events-1 tmp-check-events-2
+
+clean::
+	rm -f tmp-check-events-1 tmp-check-events-2
