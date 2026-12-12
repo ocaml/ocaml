@@ -160,7 +160,7 @@ val wait : t -> Mutex.t -> unit
    variable [c] holds when [wait] returns; one must explicitly test
    whether {i P} holds after calling [wait]. *)
 
-val signal : t -> unit
+external signal : t -> unit = "caml_ml_condition_signal"
 (**[signal c] wakes up one of the threads waiting on the condition
    variable [c], if there is one. If there is none, this call has
    no effect.
@@ -168,7 +168,7 @@ val signal : t -> unit
    It is recommended to call [signal c] inside a critical section,
    that is, while the mutex [m] associated with [c] is locked. *)
 
-val broadcast : t -> unit
+external broadcast : t -> unit = "caml_ml_condition_broadcast"
 (**[broadcast c] wakes up all threads waiting on the condition
    variable [c]. If there are none, this call has no effect.
 

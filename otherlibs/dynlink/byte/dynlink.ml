@@ -103,10 +103,7 @@ module Bytecode = struct
       init
       !default_crcs
 
-  let with_lock lock f =
-    Mutex.lock lock;
-    Fun.protect f
-      ~finally:(fun () -> Mutex.unlock lock)
+  let with_lock lock f = Mutex.protect lock f
 
   let really_input_bigarray ic ar st n =
     match In_channel.really_input_bigarray ic ar st n with

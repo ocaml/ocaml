@@ -1,0 +1,15 @@
+returned Not_found
+raised Not_found
+returned Not_found
+raised Not_found
+returned Not_found
+raised Not_found
+returned Failure("x")
+raised Failure("x")
+returned Failure("x")
+raised Failure("x")
+returned Failure("x")
+raised Failure("x")
+raised Stdlib.Exit
+raised Stdlib.Exit
+raised Stdlib.Exit
