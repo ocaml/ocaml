@@ -47,6 +47,12 @@ Working version
   having weaker alignment constraints.
   (Stéphane Glondu)
 
+- #15357, #15359, #15508: Fix three bugs in Gc.Memprof: a leaked callstack
+  for entries deleted before their allocation callback, a crash when a
+  callback discards its own profile, and a race between a concurrent
+  stop and discard.
+  (KC Sivaramakrishnan, review by ...)
+
 ### Code generation and optimizations:
 
 - #14980: Emit direct assembly for `Atomic.exchange` and
