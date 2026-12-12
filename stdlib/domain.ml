@@ -234,19 +234,26 @@ let do_before_first_spawn () =
     first_spawn_function := (fun () -> ())
   end
 
-let at_exit_key = DLS.new_key (fun () -> (fun () -> ()))
+let at_exit_key =
+  DLS.new_key (fun () -> Atomic.make (fun () -> ()))
 
 let at_exit f =
-  let old_exit : unit -> unit = DLS.get at_exit_key in
+  let cell : (unit -> unit) Atomic.t = DLS.get at_exit_key in
   let f_yet_to_run = Atomic.make true in
-  let new_exit () =
-    if Atomic.compare_and_set f_yet_to_run true false then f ();
-    old_exit ()
+  (* Systhreads of one domain can register callbacks concurrently. *)
+  let rec register () =
+    let old_exit : unit -> unit = Atomic.get cell in
+    let new_exit () =
+      if Atomic.compare_and_set f_yet_to_run true false then f ();
+      old_exit ()
+    in
+    if not (Atomic.compare_and_set cell old_exit new_exit)
+    then register ()
   in
-  DLS.set at_exit_key new_exit
+  register ()
 
 let do_at_exit () =
-  let f : unit -> unit = DLS.get at_exit_key in
+  let f : unit -> unit = Atomic.get (DLS.get at_exit_key) in
   f ()
 
 let _ = Stdlib.do_domain_local_at_exit := do_at_exit

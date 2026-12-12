@@ -163,6 +163,10 @@ Working version
 
 ### Bug fixes:
 
+- #15377, #15475: Domain.at_exit could lose callbacks registered
+  concurrently by systhreads of the same domain.
+  (Kausik Muthukumar, report and review by KC Sivaramakrishnan)
+
 - #15254, #15417: Fix `Domain.at_exit` handlers running more than once when
   `at_exit` processing is triggered more than once, for instance by a handler
   that calls `exit`.
