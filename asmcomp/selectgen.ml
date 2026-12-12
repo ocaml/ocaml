@@ -31,6 +31,8 @@ type environment =
     static_exceptions : Reg.t array list Int.Map.t;
     (** Which registers must be populated when jumping to the given
         handler. *)
+    function_name : string;
+    (** Name of the function being compiled. *)
   }
 
 let env_add ?(mut=Asttypes.Immutable) var regs env =
@@ -57,9 +59,10 @@ let env_find_mut id env =
 let env_find_static_exception id env =
   Int.Map.find id env.static_exceptions
 
-let env_empty = {
+let env_empty ~function_name = {
   vars = V.Map.empty;
   static_exceptions = Int.Map.empty;
+  function_name;
 }
 
 (* Infer the type of the result of an operation *)
@@ -224,9 +227,6 @@ let join_array env rs =
         | Some r -> s#insert_moves env r res
       done;
       Some res
-
-(* Name of function being compiled *)
-let current_function_name = ref ""
 
 module Effect = struct
   type t =
@@ -1046,7 +1046,7 @@ method emit_tail (env:environment) exp =
                 let call = Iop (Itailcall_imm { func; }) in
                 self#insert_moves env r1 loc_arg;
                 self#insert_debug env call dbg loc_arg [||];
-              end else if func = !current_function_name then begin
+              end else if func = env.function_name then begin
                 let call = Iop (Itailcall_imm { func; }) in
                 let loc_arg' = Proc.loc_parameters (Reg.typv r1) in
                 self#insert_moves env r1 loc_arg';
@@ -1145,7 +1145,6 @@ method private emit_tail_sequence env exp =
 (* Sequentialization of a function definition *)
 
 method emit_fundecl ~future_funcnames f =
-  current_function_name := f.Cmm.fun_name;
   let rargs =
     List.map
       (fun (id, ty) -> let r = self#regs_for ty in name_regs id r; r)
@@ -1155,7 +1154,7 @@ method emit_fundecl ~future_funcnames f =
   let env =
     List.fold_right2
       (fun (id, _ty) r env -> env_add id r env)
-      f.Cmm.fun_args rargs env_empty in
+      f.Cmm.fun_args rargs (env_empty ~function_name:f.Cmm.fun_name) in
   self#emit_tail env f.Cmm.fun_body;
   let body = self#extract in
   instr_seq <- dummy_instr;
@@ -1180,6 +1179,3 @@ method emit_fundecl ~future_funcnames f =
   }
 
 end
-
-let reset () =
-  current_function_name := ""
