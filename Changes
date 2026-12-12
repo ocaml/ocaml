@@ -146,6 +146,11 @@ Working version
    comparison.
   (Florian Angeletti, review by Stefan Muenzel)
 
+- #15478: Emitcode: when recording a debug event, do not recompute the
+  directory of its source file if it is the file of the previous event.
+  This speeds up bytecode compilation with -g by about 2%.
+  (Hugo Heuzard)
+
 ### Build system:
 
 - #10837: Build native-code compilers on FreeBSD/powerpc64le and
