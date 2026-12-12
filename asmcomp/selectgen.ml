@@ -75,7 +75,15 @@ let oper_result_type = function
       end
   | Calloc -> typ_val
   | Cstore (_c, _) -> typ_void
-  | Cdls_get -> typ_val
+  | Cdomain_field f ->
+      begin match f with
+      | Domainstate.Domain_dls_root -> typ_val
+      | Domainstate.Domain_young_start | Domainstate.Domain_young_end ->
+          typ_int
+      | _ ->
+          Misc.fatal_errorf "Selection.oper_result_type: domain_field %s"
+            (Domainstate.name_of_field f)
+      end
   | Caddi | Csubi | Cmuli | Cmulhi | Cdivi | Cmodi |
     Cand | Cor | Cxor | Clsl | Clsr | Casr |
     Ccmpi _ | Ccmpa _ | Ccmpf _ -> typ_int
@@ -334,7 +342,7 @@ method is_simple_expr = function
       | Cload _ | Caddi | Csubi | Cmuli | Cmulhi | Cdivi | Cmodi | Cand | Cor
       | Cxor | Clsl | Clsr | Casr | Ccmpi _ | Caddv | Cadda | Ccmpa _ | Cnegf
       | Cabsf | Caddf | Csubf | Cmulf | Cdivf | Cfloatofint | Cintoffloat
-      | Ccmpf _ | Ccheckbound | Cdls_get ->
+      | Ccmpf _ | Ccheckbound | Cdomain_field _ ->
           List.for_all self#is_simple_expr args
       end
   | Cassign _ | Cifthenelse _ | Cswitch _ | Ccatch _ | Cexit _
@@ -377,7 +385,7 @@ method effects_of exp =
       | Cstore _ -> EC.effect_only Effect.Arbitrary
       | Craise _ | Ccheckbound -> EC.effect_only Effect.Raise
       | Cload {mutability = Asttypes.Immutable} -> EC.none
-      | Cload {mutability = Asttypes.Mutable} | Cdls_get ->
+      | Cload {mutability = Asttypes.Mutable} | Cdomain_field _ ->
           EC.coeffect_only Coeffect.Read_mutable
       | Caddi | Csubi | Cmuli | Cmulhi | Cdivi | Cmodi | Cand | Cor | Cxor
       | Clsl | Clsr | Casr | Ccmpi _ | Caddv | Cadda | Ccmpa _ | Cnegf | Cabsf
@@ -442,7 +450,7 @@ method select_operation op args _dbg =
   | (Catomic_fetch_add, _) -> Iatomic_fetch_add, args
   | (Catomic_exchange, _) -> Iatomic_exchange, args
   | (Catomic_compare_exchange, _) -> Iatomic_compare_exchange, args
-  | (Cdls_get, _) -> Idls_get, args
+  | (Cdomain_field f, _) -> Idomain_field f, args
   | (Cpoll, _) -> (Ipoll { return_label = None }), args
   | (Calloc, _) -> (Ialloc {bytes = 0; dbginfo = []}), args
   | (Caddi, _) -> self#select_arith_comm Iadd args

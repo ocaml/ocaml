@@ -69,7 +69,7 @@ type operation =
   | Iopaque
   | Ispecific of Arch.specific_operation
   | Ipoll of { return_label: Cmm.label option }
-  | Idls_get
+  | Idomain_field of Domainstate.t
   | Ireturn_addr
 
 type instruction =
@@ -158,7 +158,7 @@ let operation_is_pure = function
   | Icall_ind | Icall_imm _ | Itailcall_ind | Itailcall_imm _
   | Iextcall _ | Istackoffset _ | Istore _ | Ialloc _
   | Iatomic_fetch_add | Iatomic_exchange | Iatomic_compare_exchange
-  | Ipoll _ | Idls_get
+  | Ipoll _ | Idomain_field _
   | Iintop(Icheckbound) | Iintop_imm(Icheckbound, _) | Iopaque
   | Iload { is_atomic = true; _ } -> false
   | Ispecific sop -> Arch.operation_is_pure sop

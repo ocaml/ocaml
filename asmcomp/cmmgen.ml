@@ -926,7 +926,7 @@ and transl_prim_1 env p arg dbg =
          [Cconst_symbol ("caml_perform", dbg); eff; cont],
          dbg))
   | Pdls_get ->
-      Cop(Cdls_get, [transl env arg], dbg)
+      Cop(Cdomain_field Domainstate.Domain_dls_root, [transl env arg], dbg)
   | Ppoll ->
     (Csequence (remove_unit (transl env arg),
                 return_unit dbg (Cop(Cpoll, [], dbg))))
@@ -1128,9 +1128,26 @@ and transl_prim_2 env p arg1 arg2 dbg =
                       transl_unbox_int dbg env bi arg2], dbg)) dbg
 
   | Preperform ->
-      Cop (Capply typ_val,
-           [Cconst_symbol ("caml_reperform", dbg);
-           transl env arg1; transl env arg2], dbg)
+      bind "eff" (transl env arg1) (fun eff ->
+        bind "k" (transl env arg2) (fun k ->
+          (* [Is_young_in_domain k], as in runtime/caml/minor_gc.h *)
+          let field f = Cop(Cdomain_field f, [], dbg) in
+          let young =
+            Cop(Cand,
+                [Cop(Ccmpa Cgt, [k; field Domainstate.Domain_young_start], dbg);
+                 Cop(Ccmpa Clt, [k; field Domainstate.Domain_young_end], dbg)],
+                dbg)
+          in
+          let reperform k =
+            Cop(Capply typ_val,
+                [Cconst_symbol ("caml_reperform", dbg); eff; k], dbg)
+          in
+          Cifthenelse(young, dbg, reperform k, dbg,
+            bind "k"
+              (Cop(Cextcall("caml_continuation_refresh", typ_val, [], true),
+                   [k], dbg))
+              reperform,
+            dbg)))
 
   | Prunstack | Pperform | Presume | Pdls_get
   | Pnot | Pnegint | Pintoffloat | Pfloatofint | Pnegfloat

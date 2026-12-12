@@ -254,7 +254,8 @@ let find_poll_alloc_or_calls instr =
             Iatomic_exchange | Iatomic_compare_exchange |
             Iintop _ | Iintop_imm _ |
             Ifloatofint | Iintoffloat | Inegf | Iabsf | Iaddf | Isubf | Imulf |
-            Idivf | Iopaque | Ispecific _ | Idls_get | Icompf _ | Ireturn_addr)
+            Idivf | Iopaque | Ispecific _ | Idomain_field _ | Icompf _ |
+            Ireturn_addr)
             -> None
       | Iend | Ireturn | Iifthenelse _ | Iswitch _ | Icatch _ | Iexit _ |
         Itrywith _ | Iraise _ -> None

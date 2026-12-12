@@ -173,7 +173,7 @@ and operation =
   | Catomic_compare_exchange (* Atomic compare-and-exchange: store the new
                                 value if the old one matches, and return the
                                 value that was found either way *)
-  | Cdls_get
+  | Cdomain_field of Domainstate.t
   | Cpoll
 
 (** Every basic block should have a corresponding [Debuginfo.t] for its

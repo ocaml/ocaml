@@ -247,7 +247,7 @@ method class_of_operation op =
   | Icompf _ | Inegf | Iabsf | Iaddf | Isubf | Imulf | Idivf
   | Ifloatofint | Iintoffloat -> Op_pure
   | Ispecific _ -> Op_other
-  | Idls_get -> Op_load Mutable
+  | Idomain_field _ -> Op_load Mutable
   | Ireturn_addr -> Op_load Immutable
 
 (* Operations that are so cheap that it isn't worth factoring them. *)

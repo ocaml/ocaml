@@ -167,7 +167,8 @@ let operation d = function
   | Catomic_fetch_add -> "atomic_fetch_add"
   | Catomic_exchange -> "atomic_exchange"
   | Catomic_compare_exchange -> "atomic_compare_exchange"
-  | Cdls_get -> "dls_get"
+  | Cdomain_field f ->
+      "domain_field " ^ Domainstate.name_of_field f
   | Cpoll -> "poll"
 
 let rec expr ppf = function

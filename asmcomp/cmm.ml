@@ -172,7 +172,7 @@ and operation =
   | Catomic_fetch_add
   | Catomic_exchange
   | Catomic_compare_exchange
-  | Cdls_get
+  | Cdomain_field of Domainstate.t
   | Cpoll
 
 type expression =

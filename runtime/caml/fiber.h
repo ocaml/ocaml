@@ -316,6 +316,11 @@ caml_rewrite_exception_stack(struct stack_info *old_stack,
 
 value caml_continuation_use (value cont);
 
+/* Move the stacks of a continuation outside the minor heap of this domain
+   into a fresh young one. The minor GC scans a suspended stack only
+   through a young continuation. */
+CAMLextern value caml_continuation_refresh (value cont);
+
 /* Replace the stack of a continuation that was previously removed
    with caml_continuation_use. The GC must not be allowed to run
    between continuation_use and continuation_replace.

@@ -764,8 +764,8 @@ let emit_instr env fallthrough i =
       I.movsxd (arg32 i 0) (res i 0)
   | Lop(Ispecific(Izextend32)) ->
       I.mov (arg32 i 0) (res32 i 0)
-  | Lop (Idls_get) ->
-      I.mov (domain_field Domainstate.Domain_dls_root) (res i 0)
+  | Lop(Idomain_field f) ->
+      I.mov (domain_field f) (res i 0)
   | Lop (Iatomic_fetch_add) ->
       (* arg.(0)  address of the atomic
          res.(0)  increment going in, old value coming out (tied to arg.(1))
