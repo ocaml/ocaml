@@ -132,6 +132,11 @@ void caml_init_locale(void)
   if ((locale_t)0 == caml_locale)
   {
     caml_locale = newlocale(LC_NUMERIC_MASK, "C", (locale_t)0);
+    if ((locale_t)0 == caml_locale)
+    {
+      /* A null locale is invalid for strtod_l and uselocale (#15463). */
+      caml_fatal_error("cannot create the C numeric locale");
+    }
   }
 }
 
