@@ -1732,7 +1732,6 @@ typing/stypes.cmo : \
     typing/out_type.cmi \
     utils/misc.cmi \
     parsing/location.cmi \
-    utils/clflags.cmi \
     typing/annot.cmi \
     typing/stypes.cmi
 typing/stypes.cmx : \
@@ -1741,7 +1740,6 @@ typing/stypes.cmx : \
     typing/out_type.cmx \
     utils/misc.cmx \
     parsing/location.cmx \
-    utils/clflags.cmx \
     typing/annot.cmi \
     typing/stypes.cmi
 typing/stypes.cmi : \

@@ -3420,7 +3420,7 @@ let type_implementation target initial_env ast =
   let save_cmt target annots initial_env cmi shape =
     Cmt_format.save_cmt (Unit_info.cmt target)
       annots initial_env cmi shape;
-    gen_annot target annots;
+    if !Clflags.annotations then gen_annot target annots
   in
   Cmt_format.clear ();
   Misc.try_finally (fun () ->
@@ -3453,7 +3453,8 @@ let type_implementation target initial_env ast =
               (Printtyp.printed_signature sourcefile)
               simple_sg
           );
-        gen_annot target (Cmt_format.Implementation str);
+        if !Clflags.annotations then
+          gen_annot target (Cmt_format.Implementation str);
         { structure = str;
           coercion = Tcoerce_none;
           shape;
