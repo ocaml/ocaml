@@ -23,18 +23,10 @@
 (* Elimination of useless Llet(Alias) bindings.
    Transformation of let-bound references into variables.
    Simplification over staticraise/staticcatch constructs.
+   Splitting of functions with optional arguments into a wrapper and an
+   inner function.
    Generation of tail-call annotations if -annot is set. *)
 
 open Lambda
 
 val simplify_lambda: lambda -> lambda
-
-val split_default_wrapper
-   : id:Ident.t
-  -> kind:function_kind
-  -> params:(Ident.t * Lambda.value_kind) list
-  -> return:Lambda.value_kind
-  -> body:lambda
-  -> attr:function_attribute
-  -> loc:Lambda.scoped_location
-  -> rec_binding list
