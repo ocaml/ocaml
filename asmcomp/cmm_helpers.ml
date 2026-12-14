@@ -1590,7 +1590,6 @@ struct
   let ltint = Ccmpi Clt
   let geint = Ccmpi Cge
   let gtint = Ccmpi Cgt
-  let overflow_lim = Int.max_int
 
   type loc = Debuginfo.t
   type arg = expression
@@ -1606,6 +1605,7 @@ struct
   let make_isin h arg = Cop (Ccmpa Cge, [h ; arg], Debuginfo.none)
 
   (* Unsupported: SArgBlocks must only be used on positive integers *)
+  let overflow ~low:_ ~high:_ = false
   let make_large_isout ~low:_ ~high:_ _arg =assert false
   let make_large_isin ~low:_ ~high:_ _arg = assert false
 

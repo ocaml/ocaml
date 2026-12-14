@@ -2662,10 +2662,6 @@ module SArg = struct
 
   let gtint = Pintcomp Cgt
 
-  (* Support Wasm backend with 31 bits integers, even when compiling for
-     64 bits architecture. *)
-  let overflow_lim = 0x7FFFFFF
-
   type loc = Lambda.scoped_location
   type arg = Lambda.lambda
   type test = Lambda.lambda
@@ -2690,16 +2686,37 @@ module SArg = struct
 
   let make_const i = Lconst (Const_int i)
 
-  let make_isout h arg = Lprim (Pisout, [ h; arg ], Loc_unknown)
-
   (* Pisout is unsigned comparison *)
-  let make_large_isout ~low ~high arg =
-    make_isout (make_const (high-low)) (make_negative_offset arg low)
-
+  let make_isout h arg = Lprim (Pisout, [ h; arg ], Loc_unknown)
   let make_isin h arg = Lprim (Pnot, [ make_isout h arg ], Loc_unknown)
 
+  (* Support Wasm backend with 31 bits integers, even when compiling for
+     64 bits architecture. *)
+  let overflow_lim = 0x3FFFFFFF
+  let overflow ~low ~high =
+    low < -overflow_lim -1 || overflow_lim < high ||
+    (low < 0 && high > overflow_lim + low)
+
   let make_large_isin ~low ~high arg =
-    make_isin (make_const (high-low)) (make_negative_offset arg low)
+    (* Do not generate constant larger than [overflow_lim] *)
+    if overflow ~low ~high then
+      let upper = Lprim (geint, [arg; make_const low], Loc_unknown) in
+      let lower = Lprim (leint, [arg; make_const high], Loc_unknown ) in
+      Lprim(Psequand, [lower;upper], Loc_unknown)
+    else
+      let h = make_const (high - low) in
+      let arg = make_negative_offset arg low in
+      make_isin h arg
+
+  let make_large_isout ~low ~high arg =
+    if overflow ~low ~high then
+      let upper = Lprim (gtint, [arg; make_const high], Loc_unknown) in
+      let lower = Lprim (ltint, [arg; make_const low], Loc_unknown ) in
+      Lprim(Psequor, [lower;upper], Loc_unknown)
+    else
+      let h = make_const (high - low) in
+      let arg = make_negative_offset arg low in
+      make_isout h arg
 
   let make_is_nonzero arg =
     if !Clflags.native_code then

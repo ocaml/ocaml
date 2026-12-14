@@ -74,7 +74,7 @@ module type S =
     val gtint : primitive
 
     (* Safe limit for arithmetic operations. *)
-    val overflow_lim: int
+    val overflow: low:int -> high:int -> bool
 
     (* type of source locations *)
     type loc

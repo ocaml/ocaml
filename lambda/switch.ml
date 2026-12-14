@@ -114,7 +114,7 @@ sig
   val ltint : primitive
   val geint : primitive
   val gtint : primitive
-  val overflow_lim: int
+  val overflow: low:int -> high:int -> bool
 
   type loc
   type arg
@@ -275,9 +275,13 @@ let prerr_inter i = Printf.fprintf stderr
 
   let too_much = {n=max_int ; ni=max_int}
 
-  let overflow ~low ~high =
-    low < high && low < 0
-    && high > Arg.overflow_lim + low
+  let interval_cost ~low ~high =
+    if low = high then
+      { n = 1; ni = 0 }
+    else if Arg.overflow ~low ~high then
+      { n = 2; ni = 0 }
+    else
+      { n = 1; ni = 1 }
 
   (** [valid_array_index_sub x y] is [Some (x-y)] if the value is a valid
       array index even on a 32 bits system and [None] otherwise *)
@@ -537,8 +541,8 @@ let rec pkey chan  = function
         let low, high, inside, outside = coupe_inter 1 (lcases-2) cases in
         let _,(cmi,cinside) = opt_count inside
         and _,(cmo,coutside) = opt_count outside
-        and cmij = {n=1 ; ni=(if low=high then 0 else 1)}
-        and cij = {n=1 ; ni=(if low=high then 0 else 1)} in
+        and cmij = interval_cost ~low ~high
+        and cij = interval_cost ~low ~high in
         add_test cij cinside ;
         add_test cij coutside ;
         if less_tests cmi cmo then
@@ -589,8 +593,8 @@ let rec pkey chan  = function
           let low, high, inside, outside = coupe_inter i j cases in
           let _,(cmi,cinside) = opt_count inside
           and _,(cmo,coutside) = opt_count outside
-          and cmij = {n=1 ; ni=(if low=high then 0 else 1)}
-          and cij = {n=1 ; ni=(if low=high then 0 else 1)} in
+          and cmij = interval_cost ~low ~high
+          and cij = interval_cost ~low ~high in
           add_test cij cinside ;
           add_test cij coutside ;
           if less_tests cmi cmo then
@@ -678,7 +682,7 @@ let rec pkey chan  = function
 
     let make_small x = Shifted { off=0; arg = x }
     let make ~low ~high arg =
-      if overflow ~low ~high then Large { low; high; arg }
+      if Arg.overflow ~low ~high then Large { low; high; arg }
       else make_small arg
 
     let narrow ?low ?high x =

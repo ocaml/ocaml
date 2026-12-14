@@ -4,6 +4,13 @@
   expect;
 *)
 
+Clflags.Dump_option.set Lambda false
+[%%expect {|
+- : unit = ()
+|}, (Principal, Rectypes){|
+(apply (field_imm 3 (field_imm 162 (global Clflags!))) 6 0)
+- : unit = ()
+|}]
 
 let test msg f arg r =
   if f arg <> r then begin
@@ -150,16 +157,19 @@ let f = function
          (catch
            (catch
              (if (>= param -4611686018427387506)
-               (if (isout 102 (-4611686018427387601+ param))
-                 (if (isout 2 (-4611686018427387801+ param)) (exit 10)
-                   (exit 12))
-                 (if (isout 96 (-4611686018427387604+ param)) (exit 12)
-                   (exit 10)))
-               (if (>= param -4611686018427387609)
-                 (if (isout 96 (4611686018427387606+ param)) (exit 11)
-                   (exit 10))
-                 (if (isout 2 (4611686018427387804+ param)) (exit 10)
-                   (exit 11))))
+               (if (>= param 4611686018427387701)
+                 (if (>= param 4611686018427387801)
+                   (if (>= param 4611686018427387804) (exit 10) (exit 12))
+                   (if (>= param 4611686018427387704) (exit 10) (exit 12)))
+                 (if
+                   (|| (< param 4611686018427387601)
+                     (> param 4611686018427387603))
+                   (exit 10) (exit 12)))
+               (if (>= param -4611686018427387801)
+                 (if (>= param -4611686018427387606)
+                   (if (>= param -4611686018427387509) (exit 11) (exit 10))
+                   (if (>= param -4611686018427387609) (exit 11) (exit 10)))
+                 (if (>= param -4611686018427387804) (exit 11) (exit 10))))
             with (11) 0)
           with (12) 1)
         with (10) -1)))
@@ -206,4 +216,25 @@ let check = [
 val check : int list =
   [-1; 0; 0; 0; -1; -1; 0; 0; 0; -1; -1; 0; 0; 0; -1; -1; 1; 1; 1; -1; -1; 1;
    1; 1; -1; -1; 1; 1; 1; -1]
+|}]
+
+;; Clflags.Dump_option.set Lambda true
+let f = function `O9xq -> 1 | `Bd3i7 -> 1 | `Nu35 -> 0 | _ -> -1
+[%%expect {|
+- : unit = ()
+(let
+  (f =
+     (function param : int
+       (catch
+         (if (isint_variant param)
+           (catch
+             (if (!= param -1028477441)
+               (if (!= param 870815945)
+                 (if (!= param 878937219) (exit 14) (exit 15)) 0)
+               (exit 15))
+            with (15) 1)
+           (exit 14))
+        with (14) -1)))
+  (apply (field_mut 1 (global Toploop!)) "f" f))
+val f : [> `Bd3i7 | `Nu35 | `O9xq ] -> int = <fun>
 |}]
