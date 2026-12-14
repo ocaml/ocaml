@@ -1158,6 +1158,26 @@ let () =
   test "pr5758" (pr5758 1.) "A" "Matched A"
 ;;
 
+(*
+  PR#15xxx: Multiple match, or-patterns and constructors
+*)
+
+type pr15xxx =
+| A of int
+| B of int
+| C
+;;
+
+let pr15xxx (g : bool) (x : pr15xxx) (y : bool) =
+  match x, y with
+  | A _, _ | B _, _ when g -> "guard"
+  | A _, true -> "specific"
+  | _, _ -> "generic"
+;;
+
+let () = test "pr15xxx" (pr15xxx false (A 0)) true "specific"
+;;
+
 (* TEST
  include testing;
 *)
