@@ -47,6 +47,14 @@ Working version
   having weaker alignment constraints.
   (Stéphane Glondu)
 
+- #15513: Fix four bugs in C stubs: the emulation of `Unix.execvpe` with an
+  empty argument array ran the standard input as commands,
+  `Genarray.sub_left` and `Genarray.sub_right` wrote out of bounds on
+  zero-dimensional arrays, the first `Sys.set_signal` for a signal could
+  crash, and `input_value` left the channel locked when a memprof callback
+  raised.
+  (KC Sivaramakrishnan, review by ...)
+
 ### Code generation and optimizations:
 
 - #14980: Emit direct assembly for `Atomic.exchange` and
