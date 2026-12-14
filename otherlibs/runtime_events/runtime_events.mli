@@ -165,12 +165,14 @@ Major heap size in {b words} of a Domain.
 (**
 Allocations to the major heap of this Domain in {b words}, since the last major
 slice, including words promoted from the minor heap.
+Only emitted if non-zero.
 @since 5.3
 *)
 | EV_C_MAJOR_ALLOCATED_WORK
 (**
 The amount of major GC {b work} needing to be done as a result of allocations to
 the major heap of this Domain in {b words}, since the last major slice.
+Only emitted if non-zero.
 @since 5.3
 *)
 | EV_C_MAJOR_DEPENDENT_WORK
@@ -179,6 +181,7 @@ The amount of major GC {b work} needing to be done as a result of dependent
 allocations to the major heap of this Domain in {b words}, since the last major
 slice. Dependent memory is non-heap memory that depends on heap memory being
 collected in order to be freed.
+Only emitted if non-zero.
 @since 5.3
 *)
 | EV_C_MAJOR_EXTRA_WORK
@@ -186,6 +189,7 @@ collected in order to be freed.
 The amount of major GC {b work} needing to be done as a result of extra
 non-memory resources that are dependent on heap memory being collected in order
 to be freed.
+Only emitted if non-zero.
 @since 5.3
 *)
 | EV_C_MAJOR_WORK_COUNTER
@@ -228,6 +232,7 @@ in the last minor collection.
 Direct allocations to the major heap of this Domain in {b words}, since the
 last major slice. This excludes words promoted from the minor heap, which are
 counted in EV_C_MAJOR_ALLOCATED_WORDS.
+Only emitted if non-zero.
 @since 5.6
 *)
 | EV_C_MAJOR_SUSPENDED_ALLOCATED_WORDS
@@ -235,7 +240,8 @@ counted in EV_C_MAJOR_ALLOCATED_WORDS.
 Allocations of this Domain in {b words} that were suspended during a GC
 ramp-up phase, since the last major slice. The major slice paces against
 EV_C_MAJOR_ALLOCATED_WORDS less this counter plus
-EV_C_MAJOR_RESUMED_ALLOCATED_WORDS. Zero outside a ramp-up phase.
+EV_C_MAJOR_RESUMED_ALLOCATED_WORDS. Only emitted if non-zero, which it can
+be only during a ramp-up phase.
 @since 5.6
 *)
 | EV_C_MAJOR_RESUMED_ALLOCATED_WORDS
@@ -243,38 +249,39 @@ EV_C_MAJOR_RESUMED_ALLOCATED_WORDS. Zero outside a ramp-up phase.
 Allocations of this Domain in {b words} returned by Gc.ramp_down since the
 last major slice. Work suspended during a ramp-up phase and never resumed is
 never collected against.
+Only emitted if non-zero.
 @since 5.6
 *)
 | EV_C_MAJOR_SLICE_SWEEP_WORK
 (**
 Words of sweeping work performed by this Domain in the major slice that
 is ending, excluding ephemeron sweeping. Only emitted if non-zero.
-@since 5.6
+@since 5.7
 *)
 | EV_C_MAJOR_SLICE_MARK_WORK
 (**
 Words of marking work performed by this Domain in the major slice that
 is ending, excluding ephemeron marking. Only emitted if non-zero.
-@since 5.6
+@since 5.7
 *)
 | EV_C_MAJOR_SLICE_EPHE_MARK_WORK
 (**
 Words of ephemeron marking work performed by this Domain in the major
 slice that is ending. Only emitted if non-zero.
-@since 5.6
+@since 5.7
 *)
 | EV_C_MAJOR_SLICE_EPHE_SWEEP_WORK
 (**
 Words of ephemeron sweeping work performed by this Domain in the major
 slice that is ending. Only emitted if non-zero.
-@since 5.6
+@since 5.7
 *)
 | EV_C_MAJOR_SLICE_WORK_DONE
 (**
-Words of major GC work performed in the major slice (or, within an
-EV_MAJOR_MARK_OPPORTUNISTIC span, the opportunistic spin phase) that
-just ended.
-@since 5.6
+Words of major GC work performed by this Domain in the major slice that is
+ending or, within an EV_MAJOR_MARK_OPPORTUNISTIC span, in the whole of that
+span.
+@since 5.7
 *)
 
 (** The type for span events emitted by the runtime. *)
@@ -419,13 +426,21 @@ Event spanning the stop-the-world phase done at the end of a major GC cycle.
 *)
 | EV_MAJOR_MARK_OPPORTUNISTIC
 (**
-Event spanning the work done during opportunistic marking in a major GC.
+Event spanning the opportunistic major GC work which a Domain does while
+it waits for other Domains, for instance to enter or leave a
+stop-the-world section. Each wait is recorded as a single span, however
+many slices of work it does. The span begins when work is first
+available, so a wait which finds no work has no span. It contains one
+EV_C_MAJOR_SLICE_WORK_DONE counter.
 @since 5.0
+@before 5.7 Most opportunistic work was not recorded.
 *)
 | EV_MAJOR_SLICE
 (**
-Event spanning the work done during a major slice in a major GC.
+Event spanning the work done during a major slice in a major GC. A slice
+which finds no work to do has no span.
 @since 5.0
+@before 5.7 Every major slice had a span.
 *)
 | EV_MAJOR_FINISH_CYCLE
 (**

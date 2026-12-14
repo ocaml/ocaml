@@ -983,7 +983,8 @@ void caml_reset_major_pacing(bool add_overhead)
 }
 
 /* Values for the event counters describing a slice's inputs, computed by
-   [update_major_slice_work] and logged by [slice_events_begin]. */
+   [update_major_slice_work] and logged by [slice_events_allocated] and
+   [slice_events_begin]. */
 struct slice_counters {
   uintnat heap_words, alloc_words, direct_words, suspended_words,
     resumed_words, alloc_work, dependent_work, extra_work,
@@ -1933,8 +1934,7 @@ void caml_mark_roots_stw (int participant_count,
   if (atomic_load_acquire(&global_roots_status) != MARKED) {
     struct caml_opportunistic_events evs = { false, 0 };
     SPIN_WAIT {
-      caml_opportunistic_events_add
-        (&evs, caml_opportunistic_major_collection_slice(1000));
+      caml_opportunistic_major_collection_slice(1000, &evs);
       if (atomic_load_acquire(&global_roots_status) == MARKED)
         break;
     }
@@ -2239,11 +2239,36 @@ static char collection_slice_mode_char(collection_slice_mode mode)
   }
 }
 
-/* Begins the events of a major slice, at the first point in the slice where
-   we know it has work to do. Slices which find no work (they may have no
-   budget, or nothing to sweep or mark) log no events at all, as they would
-   spam the ring. Opportunistic slices never log events here: their spin
-   phases are aggregated by [caml_opportunistic_events_add]. */
+static void counter_log_nonzero(ev_runtime_counter counter, uintnat val)
+{
+  if (val != 0) CAML_EV_COUNTER(counter, val);
+}
+
+/* Logs the counters of what this domain has allocated since its last slice.
+   Every slice logs these, whatever its kind and whether or not it finds
+   work: [update_major_slice_work] resets the amounts, so a slice which did
+   not log them would lose them to a consumer which sums the counters. Zero
+   counters are not logged, as a spin phase runs very many opportunistic
+   slices and only the first has anything to report. */
+static void slice_events_allocated(const struct slice_counters *counters)
+{
+  counter_log_nonzero(EV_C_MAJOR_ALLOCATED_WORDS, counters->alloc_words);
+  counter_log_nonzero(EV_C_MAJOR_DIRECT_ALLOCATED_WORDS,
+                      counters->direct_words);
+  counter_log_nonzero(EV_C_MAJOR_SUSPENDED_ALLOCATED_WORDS,
+                      counters->suspended_words);
+  counter_log_nonzero(EV_C_MAJOR_RESUMED_ALLOCATED_WORDS,
+                      counters->resumed_words);
+  counter_log_nonzero(EV_C_MAJOR_ALLOCATED_WORK, counters->alloc_work);
+  counter_log_nonzero(EV_C_MAJOR_DEPENDENT_WORK, counters->dependent_work);
+  counter_log_nonzero(EV_C_MAJOR_EXTRA_WORK, counters->extra_work);
+}
+
+/* Begins the span of a major slice, at the first point in the slice where
+   we know it has work to do, and logs the counters of the GC's state. Slices
+   which find no work (they may have no budget, or nothing to sweep or mark)
+   have no span, as they would spam the ring. Opportunistic slices never
+   have one: see [caml_opportunistic_events_end]. */
 static void slice_events_begin(collection_slice_mode mode,
                                bool *events_begun,
                                const struct slice_counters *counters)
@@ -2252,27 +2277,20 @@ static void slice_events_begin(collection_slice_mode mode,
   *events_begun = true;
   CAML_EV_BEGIN(EV_MAJOR_SLICE);
   CAML_EV_COUNTER(EV_C_MAJOR_HEAP_WORDS, counters->heap_words);
-  CAML_EV_COUNTER(EV_C_MAJOR_ALLOCATED_WORDS, counters->alloc_words);
-  CAML_EV_COUNTER(EV_C_MAJOR_DIRECT_ALLOCATED_WORDS, counters->direct_words);
-  CAML_EV_COUNTER(EV_C_MAJOR_SUSPENDED_ALLOCATED_WORDS,
-                  counters->suspended_words);
-  CAML_EV_COUNTER(EV_C_MAJOR_RESUMED_ALLOCATED_WORDS,
-                  counters->resumed_words);
-  CAML_EV_COUNTER(EV_C_MAJOR_ALLOCATED_WORK, counters->alloc_work);
-  CAML_EV_COUNTER(EV_C_MAJOR_DEPENDENT_WORK, counters->dependent_work);
-  CAML_EV_COUNTER(EV_C_MAJOR_EXTRA_WORK, counters->extra_work);
   CAML_EV_COUNTER(EV_C_MAJOR_WORK_COUNTER, counters->work_counter);
   CAML_EV_COUNTER(EV_C_MAJOR_ALLOC_COUNTER, counters->alloc_counter);
   CAML_EV_COUNTER(EV_C_MAJOR_SLICE_TARGET, counters->slice_target);
   CAML_EV_COUNTER(EV_C_MAJOR_SLICE_BUDGET, counters->slice_budget);
 }
 
-/* Returns the total amount of work done in the slice. */
-static uintnat major_collection_slice(intnat howmuch,
-                                      int participant_count,
-                                      caml_domain_state** barrier_participants,
-                                      collection_slice_mode mode,
-                                      int force_compaction)
+/* [evs] is the events of the spin phase which an opportunistic slice
+   belongs to. It is NULL for any other slice. */
+static void major_collection_slice(intnat howmuch,
+                                   int participant_count,
+                                   caml_domain_state** barrier_participants,
+                                   collection_slice_mode mode,
+                                   int force_compaction,
+                                   struct caml_opportunistic_events *evs)
 {
   caml_domain_state* domain_state = Caml_state;
   intnat sweep_work = 0, mark_work = 0;
@@ -2288,7 +2306,9 @@ static uintnat major_collection_slice(intnat howmuch,
   struct slice_counters counters;
   bool events_begun = false;
 
+  CAMLassert((mode == Slice_opportunistic) == (evs != NULL));
   update_major_slice_work(howmuch, may_access_gc_phase, &counters);
+  slice_events_allocated(&counters);
 
   /* When a full slice of major GC work is done,
      or the slice is interrupted (in mode Slice_interruptible),
@@ -2298,9 +2318,15 @@ static uintnat major_collection_slice(intnat howmuch,
   if (mode == Slice_opportunistic &&
       !caml_opportunistic_major_work_available(domain_state)) {
     commit_major_slice_work (0);
-    return 0;
+    return;
   }
 
+  if (evs != NULL && !evs->span_open) {
+    /* The first slice of its spin phase to have work available. Begin the
+       span here, before doing any work, so that it covers all the work. */
+    evs->span_open = true;
+    CAML_EV_BEGIN(EV_MAJOR_MARK_OPPORTUNISTIC);
+  }
   call_timing_hook(&caml_major_slice_begin_hook);
 
   adopt_orphaned_work();
@@ -2505,6 +2531,7 @@ mark_again:
 
   uintnat total_work =
     (uintnat)(sweep_work + mark_work + ephe_mark_work + ephe_sweep_work);
+  if (evs != NULL) evs->work_done += total_work;
 
   call_timing_hook(&caml_major_slice_end_hook);
   if (events_begun) {
@@ -2558,29 +2585,19 @@ mark_again:
       }
     }
   }
-
-  return total_work;
 }
 
-uintnat caml_opportunistic_major_collection_slice(intnat howmuch)
-{
-  return major_collection_slice(howmuch, 0, 0, Slice_opportunistic, 0);
-}
+/* Opportunistic slices have no spans of their own: a spin phase can run
+   very many of them, mostly tiny, and logging each one spams the ring.
+   Instead one span is logged per spin phase. It begins at the first slice
+   which has work available, so a phase which finds no work has no span. The
+   work counter is logged within the span, so that consumers can attribute
+   it to opportunistic work. */
 
-/* Opportunistic slices log no events themselves: a spin phase can run very
-   many of them, mostly tiny, and logging each one spams the ring. These
-   functions log one span per spin phase instead, and only if some work was
-   done. The work counter is logged within the span, so that consumers can
-   attribute it to opportunistic work. */
-
-void caml_opportunistic_events_add(struct caml_opportunistic_events *evs,
-                                   uintnat work_done)
+void caml_opportunistic_major_collection_slice(
+  intnat howmuch, struct caml_opportunistic_events *evs)
 {
-  evs->work_done += work_done;
-  if (work_done > 0 && !evs->span_open) {
-    evs->span_open = true;
-    CAML_EV_BEGIN(EV_MAJOR_MARK_OPPORTUNISTIC);
-  }
+  major_collection_slice(howmuch, 0, 0, Slice_opportunistic, 0, evs);
 }
 
 void caml_opportunistic_events_end(struct caml_opportunistic_events *evs)
@@ -2597,9 +2614,7 @@ bool caml_do_opportunistic_major_slice
 {
   bool work_available = caml_opportunistic_major_work_available(domain_state);
   if (work_available) {
-    uintnat work_done =
-      caml_opportunistic_major_collection_slice(Major_slice_work_min);
-    caml_opportunistic_events_add(evs, work_done);
+    caml_opportunistic_major_collection_slice(Major_slice_work_min, evs);
   }
   return work_available;
 }
@@ -2615,7 +2630,8 @@ void caml_major_collection_slice(intnat howmuch)
         0,
         0,
         Slice_interruptible,
-        0
+        0,
+        NULL
         );
     if (caml_incoming_interrupts_queued()) {
       caml_gc_log("Major slice interrupted, rescheduling major slice");
@@ -2624,7 +2640,7 @@ void caml_major_collection_slice(intnat howmuch)
   } else {
     /* TODO: could make forced API slices interruptible, but would need to do
        accounting or pass up interrupt */
-    major_collection_slice(howmuch, 0, 0, Slice_uninterruptible, 0);
+    major_collection_slice(howmuch, 0, 0, Slice_uninterruptible, 0, NULL);
   }
   /* Record that this domain has completed a major slice for this minor cycle.
    */
@@ -2666,7 +2682,8 @@ static void stw_finish_major_cycle (caml_domain_state* domain, void* arg,
   CAML_EV_BEGIN(EV_MAJOR_FINISH_CYCLE);
   while (params.saved_major_cycles == caml_major_cycles_completed) {
     major_collection_slice(10000000, participating_count, participating,
-                           Slice_uninterruptible, params.force_compaction);
+                           Slice_uninterruptible, params.force_compaction,
+                           NULL);
   }
   CAML_EV_END(EV_MAJOR_FINISH_CYCLE);
 }
@@ -2807,9 +2824,6 @@ void caml_teardown_major_gc(void) {
    so we may not access the gc phase. */
   int may_access_gc_phase = 0;
 
-  /* Account for latest allocations, but do not write to the event ring since
-     we are out of the STW participant set; the ring may be torn down
-     concurrently. */
   /* Account for latest allocations. No events are logged here: we are out
      of the STW participant set, so the ring may be torn down concurrently. */
   struct slice_counters ignored;
