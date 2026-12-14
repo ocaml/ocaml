@@ -47,6 +47,12 @@ Working version
   having weaker alignment constraints.
   (Stéphane Glondu)
 
+- #15514: Fix three bugs around domain termination: a thread registering
+  from C could wait for ever on a reused domain slot, the finaliser tables
+  of a terminated domain leaked, and running out of memory while orphaning
+  or adopting finalisers crashed or left other domains waiting.
+  (KC Sivaramakrishnan, review by ...)
+
 ### Code generation and optimizations:
 
 - #14980: Emit direct assembly for `Atomic.exchange` and
