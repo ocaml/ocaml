@@ -309,6 +309,12 @@ Working version
   fields on 64-bit platforms) from other domains' heaps.
   (Nick Barnes, review by KC Sivaramakrishnan)
 
+* #15421: `Runtime_events.read_poll` now respects `Some n` event limits,
+    reads no events for `Some 0` (previously unlimited), and rejects
+    negative limits with `Invalid_argument`.
+    (Edwin Török, report by KC Sivaramakrishnan, review by Nick Barnes,
+     and Tim McGilchrist)
+
 OCaml 5.6.0
 -----------
 
