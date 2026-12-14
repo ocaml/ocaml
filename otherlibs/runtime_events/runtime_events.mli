@@ -801,4 +801,6 @@ val read_poll : cursor -> Callbacks.t -> int option -> int
 
     @raise Invalid_argument when [max_option] is [Some negative_value]
     @raise Failure on ring corruption or incorrect use of the [cursor]
+    @before 5.7 [Some 0] meant no limit, a negative limit was accepted,
+            and up to [2n+1] events could be read for [Some n].
 *)
