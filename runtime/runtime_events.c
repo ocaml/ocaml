@@ -138,7 +138,7 @@ static void runtime_events_create_from_stw_single(void);
 
 static void stw_teardown_runtime_events(
   caml_domain_state *domain_state,
-  void *remove_file_data, int num_participating,
+  void *data, int num_participating,
   caml_domain_state **participating_domains);
 
 void caml_runtime_events_init(void) {
@@ -234,16 +234,13 @@ char_os* caml_runtime_events_current_location(void) {
   could no longer run. */
 void caml_runtime_events_destroy(void) {
   if (atomic_load_acquire(&runtime_events_enabled)) {
-    write_to_ring(
-      EV_RUNTIME, (ev_message_type){.runtime=EV_LIFECYCLE}, EV_RING_STOP, 0,
-      NULL, 0);
-
     /* clean up runtime_events when we exit if we haven't been instructed to
       preserve the file. */
     int remove_file = preserve_ring ? 0 : 1;
+    int data[2] = {remove_file, Caml_state->id};
     do {
       caml_try_run_on_all_domains(&stw_teardown_runtime_events,
-                                  &remove_file, NULL);
+                                  data, NULL);
     }
     while( atomic_load_acquire(&runtime_events_enabled) );
   }
@@ -488,15 +485,20 @@ void caml_runtime_events_may_emit_major_allocation_counters (
 /* Stop-the-world which calls the teardown code */
 static void stw_teardown_runtime_events(
   caml_domain_state *domain_state,
-  void *remove_file_data, int num_participating,
+  void *data, int num_participating,
   caml_domain_state **participating_domains)
 {
   /* Report the remaining major allocations here for each domain
      before tearing the ring. */
   caml_runtime_events_may_emit_major_allocation_counters(domain_state);
 
+  if (domain_state->id == ((int*)data)[1])
+    write_to_ring(
+      EV_RUNTIME, (ev_message_type){.runtime=EV_LIFECYCLE}, EV_RING_STOP, 0,
+      NULL, 0);
+
   Caml_global_barrier_if_final(num_participating) {
-    int remove_file = *(int*)remove_file_data;
+    int remove_file = ((int*)data)[0];
     runtime_events_teardown_from_stw_single(remove_file);
   }
 }
