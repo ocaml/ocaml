@@ -466,12 +466,35 @@ static void stw_create_runtime_events(
   }
 }
 
+/* Emit all four major allocation counters if non zero.
+   Does not reset the counters. */
+void caml_runtime_events_may_emit_major_allocation_counters (
+  caml_domain_state *domain_state)
+{
+  if (domain_state->allocated_words != 0)
+    CAML_EV_COUNTER(EV_C_MAJOR_ALLOCATED_WORDS,
+                    domain_state->allocated_words);
+  if (domain_state->allocated_words_direct != 0)
+    CAML_EV_COUNTER(EV_C_MAJOR_DIRECT_ALLOCATED_WORDS,
+                    domain_state->allocated_words_direct);
+  if (domain_state->allocated_words_suspended != 0)
+    CAML_EV_COUNTER(EV_C_MAJOR_SUSPENDED_ALLOCATED_WORDS,
+                    domain_state->allocated_words_suspended);
+  if (domain_state->allocated_words_resumed != 0)
+    CAML_EV_COUNTER(EV_C_MAJOR_RESUMED_ALLOCATED_WORDS,
+                    domain_state->allocated_words_resumed);
+}
+
 /* Stop-the-world which calls the teardown code */
 static void stw_teardown_runtime_events(
   caml_domain_state *domain_state,
   void *remove_file_data, int num_participating,
   caml_domain_state **participating_domains)
 {
+  /* Report the remaining major allocations here for each domain
+     before tearing the ring. */
+  caml_runtime_events_may_emit_major_allocation_counters(domain_state);
+
   Caml_global_barrier_if_final(num_participating) {
     int remove_file = *(int*)remove_file_data;
     runtime_events_teardown_from_stw_single(remove_file);

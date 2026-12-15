@@ -2738,6 +2738,7 @@ void caml_finish_marking (void)
     Caml_state->stat_major_words += Caml_state->allocated_words;
     Caml_state->current_ramp_up_allocated_words_diff +=
       Caml_state->allocated_words_suspended;
+    caml_runtime_events_may_emit_major_allocation_counters(Caml_state);
     Caml_state->allocated_words = 0;
     Caml_state->allocated_words_direct = 0;
     Caml_state->allocated_words_suspended = 0;

@@ -2355,6 +2355,13 @@ void caml_domain_terminate(bool last)
       caml_plat_broadcast(&s->cond);
       caml_plat_unlock(&s->lock);
 
+      /* Report the remaining major allocations here, while we have
+         [all_domains_lock] and thus the ring cannot be destroyed.
+         The final call to [caml_teardown_major_gc] will collect the
+         same counters via [update_major_slice_work] and ignore their
+         values instead of emitting events, so we don't double count. */
+      caml_runtime_events_may_emit_major_allocation_counters(domain_state);
+
       /* We must signal domain termination before releasing [all_domains_lock]:
          after that, this domain will no longer take part in STWs and emitting
          an event could race with runtime events teardown. */
