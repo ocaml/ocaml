@@ -40,6 +40,10 @@ let highlight_close_if ppf b =
   if b then fprintf ppf "@}"
   else ()
 
+let hprintf b ppf fmt =
+  highlight_open_if ppf b;
+  kfprintf (fun ppf -> highlight_close_if ppf b) ppf fmt
+
 let may_highlight printer ppf x =
   printer ~highlight:x.highlighted ppf x.item
 
@@ -340,17 +344,13 @@ let and_sep ppf () = fprintf ppf " &"
 let rec print_out_type ?(highlight=false) ppf =
   function
   | Otyp_alias {non_gen; aliased; alias } ->
-      highlight_open_if ppf highlight;
-      fprintf ppf "@[%a@ as %a@]"
+      hprintf highlight ppf "@[%a@ as %a@]"
         (print_out_type ~highlight:false) aliased
-        (ty_var ~highlight:false ~non_gen) alias;
-      highlight_close_if ppf highlight;
+        (ty_var ~highlight:false ~non_gen) alias
   | Otyp_poly (sl, ty) ->
-      highlight_open_if ppf highlight;
-      fprintf ppf "@[<hov 2>%a.@ %a@]"
+      hprintf highlight ppf "@[<hov 2>%a.@ %a@]"
         pr_vars sl
-        (print_out_type ~highlight:false) ty;
-      highlight_close_if ppf highlight;
+        (print_out_type ~highlight:false) ty
   | Otyp_highlight (_,x) -> print_out_type ~highlight:true ppf x
   | ty ->
       print_out_type_1 ~highlight ppf ty
@@ -359,7 +359,7 @@ and print_out_type_1 ?(highlight=false) ppf =
   function
     Otyp_arrow (lab, ty1, ty2) ->
       pp_open_box ppf 0;
-      print_arg_label ~highlight:lab.highlighted ppf lab.item;
+      may_highlight print_arg_label ppf lab;
       print_out_type_2 ~arg:true ppf ty1;
       pp_print_string ppf " ";
       text ~highlight ppf "->";
@@ -368,7 +368,7 @@ and print_out_type_1 ?(highlight=false) ppf =
       pp_close_box ppf ()
   | Otyp_functor (lab, id, pack, ty) ->
       pp_open_box ppf 0;
-      print_arg_label ~highlight:lab.highlighted ppf lab.item;
+      may_highlight print_arg_label ppf lab;
       text ~highlight ppf "(module ";
       print_ident ppf id;
       pp_print_string ppf " : ";
@@ -412,9 +412,8 @@ and print_simple_out_type ?(highlight=false) ppf =
       hprint_ident ~highlight ppf id;
       pp_close_box ppf ()
   | Otyp_object {fields; row} ->
-      highlight_open_if ppf highlight;
-      fprintf ppf "@[<2>< %a >@]" (print_object_fields row) fields;
-      highlight_close_if ppf highlight
+      hprintf highlight ppf "@[<2>< %a >@]"
+        (print_object_fields row) fields
   | Otyp_stuff s -> text ~highlight ppf s
   | Otyp_var (non_gen, s) -> ty_var ~highlight ~non_gen ppf s
   | Otyp_variant { fields=row_fields; closed; presents=tags } ->
@@ -432,12 +431,10 @@ and print_simple_out_type ?(highlight=false) ppf =
             if closed.item && tags = None then pp_print_string ppf "| ";
             print_simple_out_type ppf typ
       in
-      highlight_open_if ppf highlight;
-      fprintf ppf "@[<hov>[%t@[<hv>@[<hv>%a@]%a@]@ ]@]"
+      hprintf highlight ppf "@[<hov>[%t@[<hv>@[<hv>%a@]%a@]@ ]@]"
         (variant_prefix ~closed ~tags)
         print_fields row_fields
-        print_present tags;
-      highlight_close_if ppf highlight
+        print_present tags
   | Otyp_alias _ | Otyp_poly _ | Otyp_arrow _
   | Otyp_functor _ | Otyp_tuple _ as ty ->
       pp_open_box ppf 1;
@@ -478,10 +475,8 @@ and print_object_fields row ppf =
       | Orow_open_anonymous ->
           text ~highlight:row.highlighted ppf ".."
       | Orow_open ty ->
-         highlight_open_if ppf row.highlighted;
-         fprintf ppf ".. as %a"
-           (print_out_type ~highlight:false) ty;
-         highlight_close_if ppf row.highlighted
+         hprintf row.highlighted ppf ".. as %a"
+           (print_out_type ~highlight:false) ty
       end
   | [s, t] ->
       fprintf ppf "%a : %a"
@@ -503,11 +498,10 @@ and print_row_field ppf hfield =
     else if field.argument_conjunction <> [] then fprintf ppf " of@ "
     else fprintf ppf ""
   in
-  highlight_open_if ppf hfield.highlighted;
-  fprintf ppf "@[<hv 2>%a%t%a@]" (may_highlight pr_tag) field.name pr_of
+  hprintf hfield.highlighted ppf "@[<hv 2>%a%t%a@]"
+    (may_highlight pr_tag) field.name pr_of
     (print_typlist print_out_type and_sep)
-    field.argument_conjunction;
-  highlight_close_if ppf hfield.highlighted
+    field.argument_conjunction
 and print_typlist : 'a . (_ -> 'a -> _) -> _ -> _ -> 'a list -> _ =
   fun print_elem sep ppf tyl ->
   match tyl with
