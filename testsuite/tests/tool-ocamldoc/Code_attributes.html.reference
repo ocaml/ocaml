@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html>
+<head>
+<link rel="stylesheet" href="style.css" type="text/css">
+<meta content="text/html; charset=UTF-8" http-equiv="Content-Type">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="Start" href="index.html">
+<link rel="Up" href="index.html">
+<link title="Index of values" rel=Appendix href="index_values.html">
+<link title="Index of modules" rel=Appendix href="index_modules.html">
+<link title="Code_attributes" rel="Chapter" href="Code_attributes.html"><title>Code_attributes</title>
+</head>
+<body>
+<div class="navbar">&nbsp;<a class="up" href="index.html" title="Index">Up</a>
+&nbsp;</div>
+<h1>Module <a href="type_Code_attributes.html">Code_attributes</a></h1>
+
+<pre><span id="MODULECode_attributes"><span class="keyword">module</span> Code_attributes</span>: <code class="code"><span class="keyword">sig</span></code> <a href="Code_attributes.html">..</a> <code class="code"><span class="keyword">end</span></code></pre><div class="info module top">
+<div class="info-desc">
+<p>Attributes in code blocks are not tags (#13990):</p>
+<pre class="codepre"><code class="code"> <span class="keyword">type</span> t = int [@foo] [@@bar] </code></pre></div>
+</div>
+<hr width="100%">
+
+<pre><span id="VALx"><span class="keyword">val</span> x</span> : <code class="type">int</code></pre><div class="info ">
+<div class="info-desc">
+<p>A value.</p>
+</div>
+<ul class="info-attributes">
+<li><b>Since</b> 1.0</li>
+<li><b>Returns</b> <pre class="codepre"><code class="code"> x [@foo] </code></pre></li>
+</ul>
+</div>
+</body></html>

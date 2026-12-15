@@ -115,6 +115,10 @@ Working version
 - #15281, #15401: ocamldoc: support (** @custom *) without arguments like odoc
   (Florian Angeletti, review by Olivier Nicole)
 
+- #13990: ocamldoc: do not read `@foo` in a `{[ ... ]}` code block as a tag,
+  so code examples can contain attributes.
+  (Thanh Nguyen, report by Gabriel Scherer)
+
 ### Manual and documentation:
 
 - #15372, #15400: document that the seeded hash and equality functions of a
