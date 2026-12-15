@@ -26,8 +26,10 @@ def branch
 /* Load the shared code from the source tree of the branch being built.
    Reading it requires a checkout of the branch, hence a workspace on a
    machine: node() allocates one for the duration of the block.
-   Any machine would do; ocaml-linux-64 is the one the other jobs use. */
-node('ocaml-linux-64') {
+   Any machine would do: asking for one of the machines of the job,
+   rather than a given one, lets the job start as long as one of them
+   is available. */
+node('slow') {
   branch = checkout(scm).GIT_BRANCH
   common = load('tools/ci/inria/common.groovy')
 }
@@ -38,6 +40,5 @@ common.buildConfigurations(
   job: 'slow-machines',
   branch: branch,
   label: 'slow',
-  flambda: null,
   command: './tools/ci/inria/slow-machines/script',
   timeout: 40)

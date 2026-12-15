@@ -39,6 +39,5 @@ common.buildConfigurations(
   job: 'parallel-build',
   branch: branch,
   label: 'ocaml-manycores',
-  flambda: ['false', 'true'],
   command: './tools/ci/inria/main/script -j60',
   timeout: 20)
