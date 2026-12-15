@@ -720,6 +720,12 @@ let rec pkey chan  = function
     let arg, i = Ctx.shift ctx i in
     if i = 1 then
       make_if_test Arg.gtint arg 0 ifso ifnot
+    (* at the overflow boundary, we try to transform [x >= max + 1] to
+       [x > max]. *)
+    else if
+      Arg.overflow ~low:0 ~high:i && not (Arg.overflow ~low:0 ~high:(i-1))
+    then
+      make_if_test Arg.gtint arg (i-1) ifso ifnot
     else
       make_if_test Arg.geint arg i ifso ifnot
 
