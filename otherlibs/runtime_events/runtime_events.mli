@@ -163,8 +163,10 @@ Major heap size in {b words} of a Domain.
 @since 5.3 *)
 | EV_C_MAJOR_ALLOCATED_WORDS
 (**
-Allocations to the major heap of this Domain in {b words}, since the last major
-slice, including words promoted from the minor heap.
+Allocations to the major heap of this Domain in {b words}, including words
+promoted from the minor heap, since the last emission.
+Emitted during major GC slices, at the end of the GC marking phase, and
+at domain termination and program exit.
 Only emitted if non-zero.
 @since 5.3
 *)
@@ -230,25 +232,29 @@ in the last minor collection.
 | EV_C_MAJOR_DIRECT_ALLOCATED_WORDS
 (**
 Direct allocations to the major heap of this Domain in {b words}, since the
-last major slice. This excludes words promoted from the minor heap, which are
+last emission. This excludes words promoted from the minor heap, which are
 counted in EV_C_MAJOR_ALLOCATED_WORDS.
+Emitted conjointly with EV_C_MAJOR_ALLOCATED_WORDS.
 Only emitted if non-zero.
 @since 5.6
 *)
 | EV_C_MAJOR_SUSPENDED_ALLOCATED_WORDS
 (**
 Allocations of this Domain in {b words} that were suspended during a GC
-ramp-up phase, since the last major slice. The major slice paces against
+ramp-up phase, since the last emission. The major slice paces against
 EV_C_MAJOR_ALLOCATED_WORDS less this counter plus
-EV_C_MAJOR_RESUMED_ALLOCATED_WORDS. Only emitted if non-zero, which it can
+EV_C_MAJOR_RESUMED_ALLOCATED_WORDS.
+Emitted at the same points as EV_C_MAJOR_ALLOCATED_WORDS.
+Only emitted if non-zero, which it can
 be only during a ramp-up phase.
 @since 5.6
 *)
 | EV_C_MAJOR_RESUMED_ALLOCATED_WORDS
 (**
 Allocations of this Domain in {b words} returned by Gc.ramp_down since the
-last major slice. Work suspended during a ramp-up phase and never resumed is
+last emission. Work suspended during a ramp-up phase and never resumed is
 never collected against.
+Emitted at the same points as EV_C_MAJOR_ALLOCATED_WORDS.
 Only emitted if non-zero.
 @since 5.6
 *)
