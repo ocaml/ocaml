@@ -1264,6 +1264,13 @@ struct mark_stack {
   uintnat size;
   struct addrmap compressed_stack;
   addrmap_iterator compressed_stack_iter;
+  /* Continuations met while caml_darken_cont scans a fiber stack. Its
+     outermost call darkens them in a loop, so that a chain of continuations
+     does not grow the C stack. */
+  value* conts;
+  uintnat conts_count;
+  uintnat conts_size;
+  bool darkening_conts;
 };
 
 #ifdef DEBUG
@@ -1781,10 +1788,24 @@ static scanning_action_flags darken_scanning_flags = 0;
 
 void caml_darken_cont(value cont)
 {
+  struct mark_stack* mstk = Caml_state->mark_stack;
   CAMLassert(Is_block(cont));
   CAMLassert(!Is_young(cont));
   CAMLassert(Tag_val(cont) == Cont_tag);
-  {
+  if (mstk->darkening_conts) {
+    if (mstk->conts_count == mstk->conts_size) {
+      uintnat size = mstk->conts_size == 0 ? 64 : 2 * mstk->conts_size;
+      value* conts = caml_stat_resize_noexc(mstk->conts, size * sizeof(value));
+      if (conts == NULL)
+        caml_fatal_error("no room to grow the continuation mark stack");
+      mstk->conts = conts;
+      mstk->conts_size = size;
+    }
+    mstk->conts[mstk->conts_count++] = cont;
+    return;
+  }
+  mstk->darkening_conts = true;
+  while (1) {
     SPIN_WAIT {
       header_t hd = atomic_load_relaxed(Hp_atomic_val(cont));
       CAMLassert(!Has_status_hd(hd, caml_global_heap_state.GARBAGE));
@@ -1807,6 +1828,15 @@ void caml_darken_cont(value cont)
         Caml_state->mark_work_done_between_slices += Whsize_hd(hd);
       }
     }
+    if (mstk->conts_count == 0)
+      break;
+    cont = mstk->conts[--mstk->conts_count];
+  }
+  mstk->darkening_conts = false;
+  if (mstk->conts != NULL) {
+    caml_stat_free(mstk->conts);
+    mstk->conts = NULL;
+    mstk->conts_size = 0;
   }
 }
 
@@ -2685,6 +2715,10 @@ int caml_init_major_gc(caml_domain_state* d) {
   }
   d->mark_stack->count = 0;
   d->mark_stack->size = MARK_STACK_INIT_SIZE;
+  d->mark_stack->conts = NULL;
+  d->mark_stack->conts_count = 0;
+  d->mark_stack->conts_size = 0;
+  d->mark_stack->darkening_conts = false;
   caml_addrmap_init(&d->mark_stack->compressed_stack);
   d->mark_stack->compressed_stack_iter =
                   caml_addrmap_iterator(&d->mark_stack->compressed_stack);
@@ -2739,6 +2773,7 @@ void caml_teardown_major_gc(void) {
                                    d->mark_stack->compressed_stack_iter));
   caml_addrmap_clear(&d->mark_stack->compressed_stack);
   CAMLassert(d->mark_stack->count == 0);
+  CAMLassert(d->mark_stack->conts == NULL);
   caml_stat_free(d->mark_stack->stack);
   caml_stat_free(d->mark_stack);
   d->mark_stack = NULL;
