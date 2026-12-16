@@ -2203,11 +2203,12 @@ let report_error_doc env ppf =
         in
         Out_type.add_type_to_preparation meth_ty;
         Out_type.add_type_to_preparation ty1;
+        let htarget = Errortrace.highlight_type Independent ty0 in
         fprintf ppf
           "The method %a@ has type@;<1 2>%a@ where@ %a@ is unbound"
           Style.inline_code meth
-          out_type (Out_type.tree_of_typexp Type meth_ty)
-          out_type (Out_type.tree_of_typexp Type ty0)
+          out_type (Out_type.tree_of_typexp ~htarget Type meth_ty)
+          out_type (Out_type.tree_of_typexp ~htarget Type ty0)
       in
       fprintf ppf
         "@[<v>@[Some type variables are unbound in this type:@;<1 2>%a@]@ \

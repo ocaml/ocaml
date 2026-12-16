@@ -2202,7 +2202,8 @@ let explain_unbound_gen ppf ~params tv tl typ kwd pr =
 let explain_unbound ppf ~params tv tl typ kwd lab =
   explain_unbound_gen ppf ~params tv tl typ kwd
     (fun ppf ti ->
-       fprintf ppf "%s%a" (lab ti) Out_type.prepared_type_expr (typ ti)
+       fprintf ppf "%s%a" (lab ti)
+         (Out_type.prepared_type_expr ?htarget:None) (typ ti)
     )
 
 let explain_unbound_single ppf ~params tv ty =
