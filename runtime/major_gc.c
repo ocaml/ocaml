@@ -770,6 +770,7 @@ void caml_orphan_finalisers (caml_domain_state* domain_state)
 
     /* Create a dummy final info */
     f = domain_state->final_info = caml_alloc_final_info();
+    if (f == NULL) caml_fatal_error ("out of memory");
     (void)caml_atomic_counter_decr(&num_domains_orphaning_finalisers);
   }
 
@@ -864,6 +865,8 @@ static void adopt_orphaned_work (void)
 
     temp = f;
     f = f->next;
+    caml_stat_free (temp->first.table);
+    caml_stat_free (temp->last.table);
     caml_stat_free (temp);
   }
 }
