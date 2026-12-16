@@ -17,3 +17,7 @@ No such file nosuchprogram
 Permission denied nonexec
 ## Test 7: a script in the current directory
 No such file script3
+## Test 8: a script without #! and an empty argument vector
+--- subdir/script2
+FOO is foo, BAR is bar, BUZ is 
+0 arguments:  

@@ -438,7 +438,7 @@ module Genarray :
      [Genarray.sub_left] applies only to Bigarrays in C layout.
      @raise Invalid_argument if [ofs] and [len] do not designate
      a valid sub-array of [a], that is, if [ofs < 0], or [len < 0],
-     or [ofs + len > Genarray.nth_dim a 0]. *)
+     or [ofs + len > Genarray.nth_dim a 0], or if [a] has no dimensions. *)
 
   external sub_right:
     ('a, 'b, fortran_layout) t -> int -> int -> ('a, 'b, fortran_layout) t
@@ -458,7 +458,8 @@ module Genarray :
      [Genarray.sub_right] applies only to Bigarrays in Fortran layout.
      @raise Invalid_argument if [ofs] and [len] do not designate
      a valid sub-array of [a], that is, if [ofs < 1], or [len < 0],
-     or [ofs + len > Genarray.nth_dim a (Genarray.num_dims a - 1)]. *)
+     or [ofs + len > Genarray.nth_dim a (Genarray.num_dims a - 1)],
+     or if [a] has no dimensions. *)
 
   external slice_left:
     ('a, 'b, c_layout) t -> int array -> ('a, 'b, c_layout) t

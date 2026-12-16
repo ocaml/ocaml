@@ -1080,7 +1080,9 @@ value caml_input_val(struct channel *chan)
   /* Fill it in - obj must NOT be registered as a GC root */
   value obj;
   intern_rec(s, "input_value", &obj);
-  return intern_end(s, obj);
+  /* No pending actions here: the caller may hold the channel lock. */
+  intern_cleanup(s);
+  return obj;
 }
 
 CAMLprim value caml_input_value(value vchan)
@@ -1092,6 +1094,8 @@ CAMLprim value caml_input_value(value vchan)
   caml_channel_lock(chan);
   res = caml_input_val(chan);
   caml_channel_unlock(chan);
+  /* Give gc a chance to run, and run memprof callbacks */
+  caml_process_pending_actions();
   CAMLreturn (res);
 }
 

@@ -1189,6 +1189,9 @@ CAMLprim value caml_ba_sub(value vb, value vofs, value vlen)
   intnat mul;
   char * sub_data;
 
+  /* A zero-dimensional array has no dimension to reduce */
+  if (b->num_dims == 0)
+    caml_invalid_argument("Bigarray.sub: bad sub-array");
   /* Compute offset and check bounds */
   switch ((enum caml_ba_layout)(b->flags & CAML_BA_LAYOUT_MASK)) {
   case CAML_BA_C_LAYOUT:

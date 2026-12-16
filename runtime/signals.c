@@ -736,8 +736,8 @@ static int caml_set_signal_action(int signo, int action)
 CAMLprim value caml_install_signal_handler(value signal_number, value action)
 {
   CAMLparam2 (signal_number, action);
-  CAMLlocal2 (res, tmp_signal_handlers);
-  int sig, act, oldact;
+  CAMLlocal2 (res, old_handler);
+  int sig, act, oldact, saved_errno;
 
   int signo =
     caml_check_argument_fits_c_int(signal_number,
@@ -758,6 +758,11 @@ CAMLprim value caml_install_signal_handler(value signal_number, value action)
   }
   caml_plat_lock_non_blocking(&signal_install_mutex);
   /* Note: no safepoint for calling signals in this critical section */
+  old_handler = Field(caml_signal_handlers, sig);
+  /* Store the closure before installing [handle_signal]: another domain
+     may run the handler as soon as the signal arrives. */
+  if (Is_block(action))
+    caml_modify(&Field(caml_signal_handlers, sig), Field(action, 0));
   oldact = caml_set_signal_action(sig, act);
   switch (oldact) {
   case 0:                       /* was Signal_default */
@@ -768,22 +773,19 @@ CAMLprim value caml_install_signal_handler(value signal_number, value action)
     break;
   case 2:                       /* was Signal_handle */
     res = caml_alloc_small (1, 0);
-    Field(res, 0) = Field(caml_signal_handlers, sig);
+    Field(res, 0) = old_handler;
     break;
   default:                      /* error in caml_set_signal_action */
     goto err;
-  }
-  if (Is_block(action)) {
-    if (caml_signal_handlers == 0) {
-      caml_signal_handlers = caml_alloc(NSIG, 0);
-      caml_register_global_root(&caml_signal_handlers);
-    }
-    caml_modify(&Field(caml_signal_handlers, sig), Field(action, 0));
   }
   caml_plat_unlock(&signal_install_mutex);
   caml_get_value_or_raise(caml_process_pending_signals_res());
   CAMLreturn (res);
  err:
+  saved_errno = errno;
+  if (Is_block(action))
+    caml_modify(&Field(caml_signal_handlers, sig), old_handler);
   caml_plat_unlock(&signal_install_mutex);
+  errno = saved_errno;
   caml_sys_error(NO_ARG);
 }
