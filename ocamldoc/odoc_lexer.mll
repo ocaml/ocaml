@@ -39,9 +39,6 @@ let read_string () = Buffer.contents string_buffer
    Is initialized when we encounter the start of a special comment. *)
 let description = ref ""
 
-(** Whether we are in a [{[ ... ]}] code block, where [@] does not start a tag. *)
-let in_code_pre = ref false
-
 let blank = "[ \013\009\012]"
 
 (** The nested comments level. *)
@@ -122,7 +119,7 @@ let utf8 = ['\192'-'\255'] ['\128'-'\191']*
 let identchar_ext = identchar | utf8
 let identstart_ext = lowercase | uppercase | utf8
 let ident_ext = identstart_ext identchar_ext*
-let code_pre = "{[" ([^ ']'] | ']'+ [^ ']' '}'])* ']'+ '}'
+let code_block = "{[" ([^ ']'] | ']'+ [^ ']' '}'])* ']'+ '}'
 
 rule main = parse
     [' ' '\013' '\009' '\012'] +
@@ -164,7 +161,6 @@ rule main = parse
           (
            reset_string_buffer ();
            description := "";
-           in_code_pre := false;
            special_comment lexbuf
           )
         else
@@ -238,25 +234,16 @@ and special_comment = parse
         special_comment lexbuf
       }
 
-  | "{[" | "]}" as s
+  | "{["
       {
-        in_code_pre := (s = "{[");
-        add_string s;
+        add_string "{[";
         Odoc_comments_global.nb_chars := !Odoc_comments_global.nb_chars + 2;
+        code_pre lexbuf;
         special_comment lexbuf
       }
 
   | "@"lowercase+
       {
-        if !in_code_pre then
-          (
-           let s = Lexing.lexeme lexbuf in
-           add_string s;
-           Odoc_comments_global.nb_chars :=
-             !Odoc_comments_global.nb_chars + (String.length s);
-           special_comment lexbuf
-          )
-        else
         (* we keep the description before we go further *)
         let s = read_string () in
         description := remove_blanks s;
@@ -278,6 +265,63 @@ and special_comment = parse
         if c = '\010' then incr line_number;
         incr Odoc_comments_global.nb_chars;
         special_comment lexbuf
+      }
+
+  | eof
+      {
+        failwith "Unterminated comment"
+      }
+
+(** The rest of a [{[ ... ]}] code block, where [@] does not start a tag. *)
+and code_pre = parse
+  | "]}"
+      {
+        add_string "]}";
+        Odoc_comments_global.nb_chars := !Odoc_comments_global.nb_chars + 2
+      }
+
+  | "*)"
+      {
+        if !comments_level = 1 then
+          (
+           (* the block is not closed: let special_comment end the comment *)
+           lexbuf.Lexing.lex_curr_pos <- lexbuf.Lexing.lex_curr_pos - 2;
+           lexbuf.Lexing.lex_curr_p <-
+             { lexbuf.Lexing.lex_curr_p with
+               pos_cnum = lexbuf.Lexing.lex_curr_p.pos_cnum - 2
+             }
+          )
+        else
+          (
+           add_string "*)";
+           Odoc_comments_global.nb_chars := !Odoc_comments_global.nb_chars + 2;
+           decr comments_level;
+           code_pre lexbuf
+          )
+      }
+
+  |  "(*"
+      {
+        add_string "(*";
+        Odoc_comments_global.nb_chars := !Odoc_comments_global.nb_chars + 2;
+        incr comments_level;
+        code_pre lexbuf
+      }
+
+  | "\\@"
+      {
+        add_char_string '@';
+        Odoc_comments_global.nb_chars := !Odoc_comments_global.nb_chars + 2;
+        code_pre lexbuf
+      }
+
+  | _
+      {
+        let c = (Lexing.lexeme_char lexbuf 0) in
+        add_char_string c;
+        if c = '\010' then incr line_number;
+        incr Odoc_comments_global.nb_chars;
+        code_pre lexbuf
       }
 
   | eof
@@ -394,7 +438,7 @@ and elements = parse
                T_CUSTOM s
       }
 
-  | ("\\@" | [^'@'] | code_pre)+
+  | ("\\@" | [^'@'] | code_block)+
       {
         Odoc_comments_global.nb_chars := !Odoc_comments_global.nb_chars + (String.length (Lexing.lexeme lexbuf));
         let s = Lexing.lexeme lexbuf in
@@ -455,7 +499,6 @@ and simple = parse
           (
            reset_string_buffer ();
            description := "";
-           in_code_pre := false;
            special_comment lexbuf
           )
         else
