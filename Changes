@@ -47,6 +47,9 @@ Working version
   having weaker alignment constraints.
   (Stéphane Glondu)
 
+- #15501: Add a catch-all for system=linux.
+  (Stéphane Glondu)
+
 ### Code generation and optimizations:
 
 - #14980: Emit direct assembly for `Atomic.exchange` and
