@@ -167,7 +167,8 @@ typedef enum {
     EV_C_MAJOR_SLICE_SWEEP_WORK,
     EV_C_MAJOR_SLICE_MARK_WORK,
     EV_C_MAJOR_SLICE_EPHE_MARK_WORK,
-    EV_C_MAJOR_SLICE_EPHE_SWEEP_WORK
+    EV_C_MAJOR_SLICE_EPHE_SWEEP_WORK,
+    EV_C_MAJOR_SLICE_WORK_DONE
 } ev_runtime_counter;
 
 typedef enum {
@@ -354,6 +355,12 @@ CAMLextern void caml_ev_lifecycle(ev_lifecycle lifecycle, int64_t data);
 void caml_ev_alloc(uint64_t sz);
 void caml_ev_alloc_flush(void);
 
+/* Emit all four major allocation counters if non zero
+   (EV_C_MAJOR_ALLOCATED_WORDS, EV_C_MAJOR_DIRECT_ALLOCATED_WORDS,
+   EV_C_MAJOR_SUSPENDED_ALLOCATED_WORDS, EV_C_MAJOR_RESUMED_ALLOCATED_WORDS).
+   Does not reset the counters. */
+void caml_runtime_events_may_emit_major_allocation_counters (
+   caml_domain_state*);
 
 /* Allocate a unique ID for the event and construct its value: there are at
    most RUNTIME_EVENTS_MAX_CUSTOM_EVENTS of them. */
