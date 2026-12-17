@@ -50,6 +50,11 @@ Working version
 - #15501: Add a catch-all for system=linux.
   (Stéphane Glondu)
 
+- #?????: New GC tweak young_alloc_max_wosize=N: blocks of up to N words
+  allocated by the C runtime (Array.make, Array.sub, Bytes.create,
+  unmarshalling, ...) go to the minor heap instead of the major heap, up to 1/8
+  of the minor heap.
+
 ### Code generation and optimizations:
 
 - #14980: Emit direct assembly for `Atomic.exchange` and

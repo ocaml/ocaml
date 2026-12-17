@@ -504,7 +504,7 @@ static void intern_alloc_storage(struct caml_intern_state* s, mlsize_t whsize,
   }
   wosize = Wosize_whsize(whsize);
 
-  if (wosize <= Max_young_wosize && wosize != 0) {
+  if (caml_young_alloc_fits(wosize) && wosize != 0) {
     /* don't track bulk allocation in minor heap with statmemprof;
      * individual block allocations are tracked instead */
     Alloc_small(v, wosize, String_tag, Alloc_small_enter_GC_no_track);

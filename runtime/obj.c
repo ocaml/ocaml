@@ -164,7 +164,7 @@ CAMLprim value caml_obj_with_tag(value new_tag_v, value arg)
 
   if (sz == 0) CAMLreturn (Atom(new_tag));
 
-  if (sz <= Max_young_wosize) {
+  if (caml_young_alloc_fits(sz)) {
     res = caml_alloc_small(sz, new_tag);
     /* field-by-field to avoid tearing; see wo_memcpy in array.c */
     for (mlsize_t i = 0; i < sz; ++i) Field(res, i) = Field(arg, i);

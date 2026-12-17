@@ -1041,6 +1041,8 @@ void caml_empty_minor_heaps_once (void)
   CAML_EV_END(EV_EMPTY_MINOR);
 }
 
+_Atomic uintnat caml_young_alloc_max_wosize = Max_young_wosize;
+
 /* Called by minor allocations when [Caml_state->young_ptr] reaches
    [Caml_state->young_limit]. We may have to either call memprof or
    the gc. */
@@ -1066,15 +1068,21 @@ void caml_alloc_small_dispatch (caml_domain_state * dom_st,
       caml_handle_gc_interrupt();
     }
 
-    /* Now, there might be enough room in the minor heap to do our
-       allocation. */
-    if (dom_st->young_ptr - whsize >= dom_st->young_start)
+    /* Now, there might be enough room in the minor heap to do our allocation.
+       The block can be larger than [Max_young_wosize], the look-ahead of
+       [caml_poll_gc_work] (see [caml_young_alloc_max_wosize]), so we check
+       against [young_trigger] (which may be the middle of the minor heap) and
+       poll with the actual size of the block. */
+    if (dom_st->young_ptr - whsize >= dom_st->young_trigger)
       break;
 
     /* If not, then empty the minor heap, and check again for async
        callbacks. */
-    CAML_EV_COUNTER(EV_C_FORCE_MINOR_ALLOC_SMALL, 1);
-    caml_poll_gc_work();
+    if (dom_st->young_ptr - whsize < dom_st->young_start) {
+      CAML_EV_COUNTER(EV_C_FORCE_MINOR_ALLOC_SMALL, 1);
+      dom_st->requested_minor_gc = 1;
+    }
+    caml_poll_gc_work_for_alloc(wosize);
   }
 
   /* Re-do the allocation: we now have enough space in the minor heap. */

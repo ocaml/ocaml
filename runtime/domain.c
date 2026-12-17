@@ -2099,13 +2099,14 @@ static void stw_global_major_slice(
      right after the callback. */
 }
 
-void caml_poll_gc_work(void)
+/* [lookahead_wosize]: size of the block that may be allocated next. */
+static void poll_gc_work(mlsize_t lookahead_wosize)
 {
   CAMLalloc_point_here;
 
   caml_domain_state* d = Caml_state;
 
-  if ((uintnat)d->young_ptr - Bhsize_wosize(Max_young_wosize) <
+  if ((uintnat)d->young_ptr - Bhsize_wosize(lookahead_wosize) <
       (uintnat)d->young_trigger) {
 
     if (d->young_trigger == d->young_start) {
@@ -2155,6 +2156,16 @@ void caml_poll_gc_work(void)
   }
 
   caml_reset_young_limit(d);
+}
+
+void caml_poll_gc_work(void)
+{
+  poll_gc_work(Max_young_wosize);
+}
+
+void caml_poll_gc_work_for_alloc(mlsize_t wosize)
+{
+  poll_gc_work(wosize > Max_young_wosize ? wosize : Max_young_wosize);
 }
 
 void caml_handle_gc_interrupt(void)
