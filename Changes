@@ -117,7 +117,7 @@ Working version
 
 - #13990: ocamldoc: do not read `@foo` in a `{[ ... ]}` code block as a tag,
   so code examples can contain attributes.
-  (Thanh Nguyen, review by Octachron)
+  (Thanh Nguyen, report by Gabriel Scherer, review by Florian Angeletti)
 
 ### Manual and documentation:
 
