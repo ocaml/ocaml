@@ -533,6 +533,7 @@ static struct gc_tweak gc_tweaks[] = {
   TWEAK(mark_stack_prune_factor),
   TWEAK(small_heap_limit),
   TWEAK(cache_stacks_per_class),
+  TWEAK(young_alloc_max_wosize),
 #undef TWEAK
 };
 

@@ -203,6 +203,30 @@ Caml_inline void DEBUG_clear(value result, mlsize_t wosize) {
 #define DEBUG_clear(result, wosize)
 #endif
 
+/* Maximal size of the blocks that the C runtime ([caml_alloc],
+   [caml_alloc_string], [Array.make], ...) allocates in the minor heap, instead
+   of directly in the major heap. The native compiler still allocates at most
+   [Max_young_wosize] words inline. */
+CAMLextern _Atomic uintnat caml_young_alloc_max_wosize;
+
+/* Upper bound of the size of the blocks allocated in the minor heap of the
+   domain: [Max_young_wosize], or 1/8 of the minor heap size if larger. */
+Caml_inline mlsize_t caml_young_alloc_bound(caml_domain_state *dom_st)
+{
+  uintnat cap = dom_st->minor_heap_wsz / 8;
+  if (cap > Max_wosize) cap = Max_wosize;
+  return cap < Max_young_wosize ? Max_young_wosize : cap;
+}
+
+/* Whether C code allocates a block of [wosize] words in the minor heap. */
+Caml_inline int caml_young_alloc_fits(mlsize_t wosize)
+{
+  if (wosize <= Max_young_wosize) return 1;
+  return (intnat) wosize
+           <= (intnat) atomic_load_relaxed(&caml_young_alloc_max_wosize)
+    && wosize <= caml_young_alloc_bound(Caml_state);
+}
+
 enum caml_alloc_small_flags {
   CAML_DONT_TRACK = 0, CAML_DO_TRACK = 1, // call memprof
   CAML_FROM_C = 0,     CAML_FROM_CAML = 2 // call async callbacks
@@ -221,7 +245,7 @@ enum caml_alloc_small_flags {
 #define Alloc_small_with_reserved(result, wosize, tag, GC, reserved) do{    \
                                                 CAMLassert ((wosize) >= 1); \
                                           CAMLassert ((tag_t) (tag) < 256); \
-                                 CAMLassert ((wosize) <= Max_young_wosize); \
+              CAMLassert ((wosize) <= caml_young_alloc_bound(Caml_state)); \
   caml_domain_state* dom_st = Caml_state;                                   \
   dom_st->young_ptr -=  Whsize_wosize(wosize);                              \
   if (Caml_check_gc_interrupt(dom_st)) {                                    \

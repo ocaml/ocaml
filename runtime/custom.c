@@ -70,7 +70,7 @@ static value alloc_custom_gen (const struct custom_operations * ops,
   CAMLlocal1(result);
 
   wosize = 1 + (bsz + sizeof(value) - 1) / sizeof(value);
-  if (wosize <= Max_young_wosize
+  if (caml_young_alloc_fits(wosize)
       && mem <= atomic_load_relaxed(&caml_custom_minor_max_bsz)) {
     result = caml_alloc_small(wosize, Custom_tag);
     Custom_ops_val(result) = ops;

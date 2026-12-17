@@ -36,11 +36,11 @@ CAMLexport value caml_alloc (mlsize_t wosize, tag_t tag)
 
   CAMLassert (tag < 256);
   CAMLassert (tag != Infix_tag);
-  if (wosize <= Max_young_wosize){
+  if (wosize != 0) Caml_check_caml_state();
+  if (caml_young_alloc_fits(wosize)){
     if (wosize == 0){
       result = Atom (tag);
     }else{
-      Caml_check_caml_state();
       Alloc_small (result, wosize, tag, Alloc_small_enter_GC);
       if (Scannable_tag(tag)){
         for (mlsize_t i = 0; i < wosize; i++) Field (result, i) = Val_unit;
@@ -158,7 +158,7 @@ CAMLexport value caml_alloc_small (mlsize_t wosize, tag_t tag)
   value result;
 
   CAMLassert (wosize > 0);
-  CAMLassert (wosize <= Max_young_wosize);
+  CAMLassert (wosize <= caml_young_alloc_bound(Caml_state));
   CAMLassert (tag < 256);
   CAMLassert (tag != Infix_tag);
   Alloc_small (result, wosize, tag, Alloc_small_enter_GC);
@@ -178,8 +178,8 @@ CAMLexport value caml_alloc_string (mlsize_t len)
   mlsize_t offset_index;
   mlsize_t wosize = (len + sizeof (value)) / sizeof (value);
 
-  if (wosize <= Max_young_wosize) {
-    Caml_check_caml_state();
+  Caml_check_caml_state();
+  if (caml_young_alloc_fits(wosize)) {
     Alloc_small (result, wosize, String_tag, Alloc_small_enter_GC);
   }else{
     result = caml_alloc_shr (wosize, String_tag);
@@ -249,7 +249,7 @@ value caml_alloc_float_array(mlsize_t len)
   /* For consistency with [caml_array_make], which can't tell whether it should
      create a float array or not when the size is zero, the tag is set to
      zero when the size is zero. */
-  if (wosize <= Max_young_wosize){
+  if (caml_young_alloc_fits(wosize)){
     if (wosize == 0)
       return Atom(0);
     else

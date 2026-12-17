@@ -193,7 +193,7 @@ CAMLprim value caml_floatarray_create(value len)
 {
   mlsize_t wosize = Long_val(len) * Double_wosize;
   value result;
-  if (wosize <= Max_young_wosize){
+  if (caml_young_alloc_fits(wosize)){
     if (wosize == 0)
       return Atom(0);
     else
@@ -237,7 +237,7 @@ CAMLprim value caml_uniform_array_make(value len, value init)
   mlsize_t size = Long_val(len);
   if (size == 0) {
     CAMLreturn(Atom(0));
-  } else if (size <= Max_young_wosize) {
+  } else if (caml_young_alloc_fits(size)) {
     res = caml_alloc_small(size, 0);
     for (mlsize_t i = 0; i < size; i++) Field(res, i) = init;
   }
@@ -318,7 +318,7 @@ CAMLprim value caml_array_of_uniform_array(value init)
       CAMLreturn (init);
     } else {
       wsize = size * Double_wosize;
-      if (wsize <= Max_young_wosize) {
+      if (caml_young_alloc_fits(wsize)) {
         res = caml_alloc_small(wsize, Double_array_tag);
       } else {
         res = caml_alloc_shr(wsize, Double_array_tag);
@@ -552,7 +552,7 @@ static value caml_uniform_array_gather(intnat num_arrays,
     /* If total size = 0, just return an empty array */
     res = Atom(0);
   }
-  else if (size <= Max_young_wosize) {
+  else if (caml_young_alloc_fits(size)) {
     /* Array of values, small enough to fit in young generation. */
     res = caml_alloc_small(size, 0);
     mlsize_t pos = 0;
