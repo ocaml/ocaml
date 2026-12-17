@@ -61,16 +61,25 @@ void caml_plat_assert_all_locks_unlocked(void)
 
 CAMLexport void caml_plat_mutex_reinit(caml_plat_mutex *m)
 {
-#ifdef DEBUG
+#if defined(DEBUG) || defined(WITH_THREAD_SANITIZER)
   /* The following logic is needed to let caml_plat_assert_all_locks_unlocked()
-     behave correctly in child processes after a fork operation. */
+     and TSan behave correctly in child processes after a fork operation. */
   if (caml_plat_try_lock(m)) {
     /* lock was not held at fork time */
     caml_plat_unlock(m);
   } else {
     /* lock was held at fork time, parent process still holds it, but we
        don't and need to fix lock count */
+#ifdef DEBUG
     DEBUG_UNLOCK(m);
+#endif
+#ifdef WITH_THREAD_SANITIZER
+    /* TSan's view of the mutex survives pthread_mutex_init, so release it
+       here or destroying the mutex later is reported as destroying a locked
+       mutex */
+    __tsan_mutex_pre_unlock(m, 0);
+    __tsan_mutex_post_unlock(m, 0);
+#endif
   }
 #endif
   caml_plat_mutex_init(m);

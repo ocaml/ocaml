@@ -173,6 +173,11 @@ Working version
 
 ### Bug fixes:
 
+- #15397, #15492, #15493: Fix two ThreadSanitizer reports in the runtime: a
+  data race on block headers between promotion and marking, and an abort at
+  exit in the child of Unix.fork with OCAMLRUNPARAM=c=1.
+  (Tim McGilchrist, review by ???)
+
 - #15377, #15475: Domain.at_exit could lose callbacks registered
   concurrently by systhreads of the same domain.
   (Kausik Muthukumar, report and review by KC Sivaramakrishnan)
