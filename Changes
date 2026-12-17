@@ -170,7 +170,11 @@ Working version
 
 ### Bug fixes:
 
-- #15377, #15475: Domain.at_exit could lose callbacks registered
+- #15311, #15521: a forced lazy value used as an ephemeron key was cleared
+  by the minor GC while still alive.
+  (Tim McGilchrist, report by KC Sivaramakrishnan, review by ?????)
+
+- #15377, #15475:Domain.at_exit could lose callbacks registered
   concurrently by systhreads of the same domain.
   (Kausik Muthukumar, report and review by KC Sivaramakrishnan)
 
