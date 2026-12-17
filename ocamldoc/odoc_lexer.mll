@@ -238,8 +238,7 @@ and special_comment = parse
       {
         add_string "{[";
         Odoc_comments_global.nb_chars := !Odoc_comments_global.nb_chars + 2;
-        code_pre lexbuf;
-        special_comment lexbuf
+        code_pre lexbuf
       }
 
   | "@"lowercase+
@@ -277,35 +276,8 @@ and code_pre = parse
   | "]}"
       {
         add_string "]}";
-        Odoc_comments_global.nb_chars := !Odoc_comments_global.nb_chars + 2
-      }
-
-  | "*)"
-      {
-        if !comments_level = 1 then
-          (
-           (* the block is not closed: let special_comment end the comment *)
-           lexbuf.Lexing.lex_curr_pos <- lexbuf.Lexing.lex_curr_pos - 2;
-           lexbuf.Lexing.lex_curr_p <-
-             { lexbuf.Lexing.lex_curr_p with
-               pos_cnum = lexbuf.Lexing.lex_curr_p.pos_cnum - 2
-             }
-          )
-        else
-          (
-           add_string "*)";
-           Odoc_comments_global.nb_chars := !Odoc_comments_global.nb_chars + 2;
-           decr comments_level;
-           code_pre lexbuf
-          )
-      }
-
-  |  "(*"
-      {
-        add_string "(*";
         Odoc_comments_global.nb_chars := !Odoc_comments_global.nb_chars + 2;
-        incr comments_level;
-        code_pre lexbuf
+        special_comment lexbuf
       }
 
   | "\\@"
@@ -326,7 +298,7 @@ and code_pre = parse
 
   | eof
       {
-        failwith "Unterminated comment"
+        failwith "Unterminated code block"
       }
 
 and special_comment_part2 = parse
