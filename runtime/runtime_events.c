@@ -223,8 +223,15 @@ char_os* caml_runtime_events_current_location(void) {
   }
 }
 
-/* Write a lifecycle event and then trigger a stop the world to tear down the
-  ring buffers */
+/* Write a lifecycle event and then trigger a stop-the-world to tear down the
+  ring buffers.
+
+  This is idempotent: the teardown clears [runtime_events_enabled], so a
+  second call returns without doing anything. Callers rely on that, as the
+  ring is torn down by whichever of [caml_domain_terminate] and
+  [caml_do_exit] is reached first. The guard is also what makes the call safe
+  once the last domain has terminated, since [caml_try_run_on_all_domains]
+  could no longer run. */
 void caml_runtime_events_destroy(void) {
   if (atomic_load_acquire(&runtime_events_enabled)) {
     write_to_ring(
@@ -256,14 +263,30 @@ static void runtime_events_create_from_stw_single(void) {
     long int pid = getpid();
 #endif
 
-    current_ring_loc = caml_stat_alloc(RUNTIME_EVENTS_MAX_MSG_LENGTH);
+    int path_len, err;
 
     if (runtime_events_path) {
-      snprintf_os(current_ring_loc, RUNTIME_EVENTS_MAX_MSG_LENGTH,
-                  T("%s/%ld.events"), runtime_events_path, pid);
+      path_len = snprintf_os(NULL, 0, T("%s/%ld.events"),
+                             runtime_events_path, pid);
     } else {
-      snprintf_os(current_ring_loc, RUNTIME_EVENTS_MAX_MSG_LENGTH,
-                  T("%ld.events"), pid);
+      path_len = snprintf_os(NULL, 0, T("%ld.events"), pid);
+    }
+    if (path_len < 0) {
+      caml_fatal_error("runtime_events: cannot format the ring buffer path");
+    }
+
+    /* The length is in char_os, which is wider than a byte on Windows. */
+    current_ring_loc = caml_stat_alloc((path_len + 1) * sizeof(char_os));
+
+    if (runtime_events_path) {
+      err = snprintf_os(current_ring_loc, path_len + 1,
+                        T("%s/%ld.events"), runtime_events_path, pid);
+    } else {
+      err = snprintf_os(current_ring_loc, path_len + 1,
+                        T("%ld.events"), pid);
+    }
+    if (err != path_len) {
+      caml_fatal_error("runtime_events: cannot format the ring buffer path");
     }
 
     /* Computed in 64 bits: max_domains * ring_size_bytes can exceed the range
@@ -316,7 +339,7 @@ static void runtime_events_create_from_stw_single(void) {
       NULL
     );
 
-    if (ring_handle == INVALID_HANDLE_VALUE) {
+    if (ring_handle == NULL) {
       caml_fatal_error("Could not create file mapping");
     }
 
@@ -542,17 +565,23 @@ static void write_to_ring(ev_category category, ev_message_type type,
   /* account for header and timestamp (which are both uint64) */
   uint64_t length_with_header_ts = event_length + 2;
 
-  /* We must fatal error if the event is larger than the ring buffer.
+  /* We must fatal error if the event cannot fit in the ring buffer.
      Otherwise the loop below loops forever. In practice only the
      alloc event can hit this, which is emitted by the instrumented
      runtime. But users can also create arbitrarily sized events.
-     Closes #13335. */
-  if (length_with_header_ts > ring_size_words) {
+     Closes #13335.
+
+     An event is only written whole, so one that would straddle the end of
+     the ring is preceded by padding and written at the start instead. The
+     loop below therefore has to fit the event plus that padding, and the
+     padding can be one word short of the event itself. Half the ring is the
+     largest event that always fits. Closes #15043. */
+  if (2 * length_with_header_ts > ring_size_words) {
     int min_e = 0;
-    while ((1ULL << min_e) < length_with_header_ts) min_e++;
+    while ((1ULL << min_e) < 2 * length_with_header_ts) min_e++;
     caml_fatal_error(
-        "runtime_events: event of %" PRIu64 " words exceeds the ring buffer "
-        "(%d words, from OCAMLRUNPARAM=e=%" CAML_PRIuNAT "). "
+        "runtime_events: event of %" PRIu64 " words does not fit in the ring "
+        "buffer (%d words, from OCAMLRUNPARAM=e=%" CAML_PRIuNAT "). "
         "Use OCAMLRUNPARAM=e=%d or higher.",
         length_with_header_ts, ring_size_words,
         caml_params->runtime_events_log_wsize, min_e);
@@ -736,9 +765,13 @@ CAMLprim value caml_runtime_events_user_register(value event_name,
   CAMLparam3(event_name, event_tag, event_type);
   CAMLlocal2(list_item, event);
 
-  int index = atomic_fetch_add(&runtime_custom_event_index, 1);
+  uintnat index = atomic_fetch_add(&runtime_custom_event_index, 1);
 
-  if (index > RUNTIME_EVENTS_MAX_CUSTOM_EVENTS) {
+  if (index >= RUNTIME_EVENTS_MAX_CUSTOM_EVENTS) {
+    /* Saturate so that rejected calls cannot wrap the counter and reissue
+       an id. */
+    atomic_store_relaxed(&runtime_custom_event_index,
+                         RUNTIME_EVENTS_MAX_CUSTOM_EVENTS);
     caml_invalid_argument(
       "Runtime_events.User.register: maximum number of custom events exceeded");
   }
@@ -761,7 +794,7 @@ CAMLprim value caml_runtime_events_user_register(value event_name,
   //  tag: tag;
   //}
   event = caml_alloc_small(4, 0);
-  Field(event, 0) = Val_int(index);
+  Field(event, 0) = Val_int((intnat) index);
   Field(event, 1) = event_name;
   Field(event, 2) = event_type;
   Field(event, 3) = event_tag;
@@ -779,7 +812,7 @@ CAMLprim value caml_runtime_events_user_register(value event_name,
 
   if (atomic_load_acquire(&runtime_events_enabled)) {
     // Ring buffer is already available, we register the name
-    events_register_write_buffer(index, event_name);
+    events_register_write_buffer((int) index, event_name);
   }
 
   // event is added to the list of known events
@@ -838,7 +871,7 @@ CAMLprim value caml_runtime_events_user_write(
     if ( !ring_is_active() )
       CAMLreturn(Val_unit);
 
-    intnat len_bytes = Int_val(res);
+    intnat len_bytes = Long_val(res);
 
     /* [encode] returns the number of bytes it wrote. The write buffer is
        RUNTIME_EVENTS_MAX_CUSTOM_VALUE_BYTES plus one element to hold the
@@ -869,7 +902,7 @@ CAMLprim value caml_runtime_events_user_write(
 
     // Int
     if (event_type_id == EV_USER_ML_TYPE_INT) {
-      uint64_t c_event_content = Int_val(event_content);
+      uint64_t c_event_content = Long_val(event_content);
       write_to_ring(EV_USER, (ev_message_type){.user=EV_USER_MSG_TYPE_INT},
         Int_val(event_id), 1, &c_event_content, 0);
     }

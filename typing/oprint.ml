@@ -15,12 +15,37 @@
 
 open Format_doc
 open Outcometree
+module Style = Misc.Style
 
 exception Ellipsis
 
 let cautious f ppf arg =
   try f ppf arg with
     Ellipsis -> fprintf ppf "..."
+
+let highlight x = { highlighted=true; item=x }
+let plain x = { highlighted=false; item=x }
+
+let highlight_if b printer ppf x =
+  if b then Style.highlight printer ppf x
+  else printer ppf x
+
+let text ~highlight ppf s = highlight_if highlight pp_print_string ppf s
+
+let highlight_open_if ppf b =
+  if b then fprintf ppf "@{<diff>"
+  else ()
+
+let highlight_close_if ppf b =
+  if b then fprintf ppf "@}"
+  else ()
+
+let hprintf b ppf fmt =
+  highlight_open_if ppf b;
+  kfprintf (fun ppf -> highlight_close_if ppf b) ppf fmt
+
+let may_highlight printer ppf x =
+  printer ~highlight:x.highlighted ppf x.item
 
 let print_lident ppf = function
   | "::" -> pp_print_string ppf "(::)"
@@ -34,9 +59,18 @@ let rec print_ident ppf =
       print_ident ppf id; pp_print_char ppf '.'; print_lident ppf s
   | Oide_apply (id1, id2) ->
       fprintf ppf "%a(%a)" print_ident id1 print_ident id2
+  | Oide_highlight (_,id) -> Style.highlight print_ident ppf id
 
-let print_flattened_ident =
-  pp_print_list ~pp_sep:(fun ppf () -> pp_print_string ppf ".") print_lident
+let hprint_lident ~highlight ppf x = highlight_if highlight print_lident ppf x
+let hprint_ident ~highlight ppf x = highlight_if highlight print_ident ppf x
+
+let print_flattened_ident ~highlight =
+  let pp_sep ppf () = pp_print_string ppf "." in
+  highlight_if highlight @@ pp_print_list ~pp_sep print_lident
+
+let pr_tag ~highlight ppf s =
+  let pr ppf s = fprintf ppf "`%a" print_lident s in
+  highlight_if highlight pr ppf s
 
 let out_ident = ref print_ident
 
@@ -125,11 +159,13 @@ let escape_string s =
     Bytes.to_string s'
   end
 
-let print_label_type ppf =
+let print_label_type ~highlight ppf =
   function
   | Some s ->
-    print_lident ppf s;
-    pp_print_string ppf ":";
+      highlight_open_if ppf highlight;
+      print_lident ppf s;
+      pp_print_string ppf ":";
+      highlight_close_if ppf highlight
   | None -> ()
 
 let print_label ppf =
@@ -174,7 +210,9 @@ let print_out_value ppf tree =
         fprintf ppf "@[<1>%a@ (%a)@]" print_constr name
           (print_tree_list print_tree_1 ",") params
     | Oval_variant (name, Some param) ->
-        fprintf ppf "@[<2>`%a@ %a@]" print_lident name print_constr_param param
+        fprintf ppf "@[<2>%a@ %a@]"
+          (pr_tag ~highlight:false) name
+          print_constr_param param
     | Oval_lazy param ->
         fprintf ppf "@[<2>lazy@ %a@]" print_constr_param param
     | tree -> print_simple_tree ppf tree
@@ -220,7 +258,7 @@ let print_out_value ppf tree =
     | Oval_array (tl, _mutability) ->
         fprintf ppf "@[<2>[|%a|]@]" (print_tree_list print_tree_1 ";") tl
     | Oval_constr (name, []) -> print_constr ppf name
-    | Oval_variant (name, None) -> fprintf ppf "`%a" print_lident name
+    | Oval_variant (name, None) -> pr_tag ~highlight:false ppf name
     | Oval_stuff s -> pp_print_string ppf s
     | Oval_record fel ->
         fprintf ppf "@[<1>{%a}@]" (cautious (print_fields true)) fel
@@ -258,7 +296,7 @@ let print_out_value ppf tree =
   in
   cautious print_tree_1 ppf tree
 
-let out_value = ref (compat print_out_value)
+let out_value = ref print_out_value
 
 (* Types *)
 
@@ -273,95 +311,114 @@ let rec print_list pr sep ppf =
   | [a] -> pr ppf a
   | a :: l -> pr ppf a; sep ppf; print_list pr sep ppf l
 
-let pr_present =
-  print_list (fun ppf s -> fprintf ppf "`%s" s) (fun ppf -> fprintf ppf "@ ")
+let pr_present = print_list (may_highlight pr_tag) (fun ppf -> fprintf ppf "@ ")
 
 let pr_var = Pprintast.Doc.tyvar
-let ty_var ~non_gen ppf s =
-  pr_var ppf (if non_gen then "_" ^ s else s)
+let ty_var ?(highlight=false) ~non_gen ppf s =
+  highlight_if (highlight || non_gen.highlighted) pr_var ppf
+    (if non_gen.item then "_" ^ s else s)
 
 let pr_vars =
   print_list pr_var (fun ppf -> fprintf ppf "@ ")
 
-let print_arg_label ppf (lbl : Asttypes.arg_label) =
+let print_arg_label ~highlight ppf (lbl : Asttypes.arg_label) =
   match lbl with
   | Nolabel -> ()
-  | Labelled s -> fprintf ppf "%a:" print_lident s
-  | Optional s -> fprintf ppf "?%a:" print_lident s
+  | Labelled s -> fprintf ppf "%a:" (hprint_lident ~highlight) s
+  | Optional s -> fprintf ppf "?%a:" (hprint_lident ~highlight) s
 
-let rec print_out_type ppf =
+let variant_prefix ~closed ~tags ppf =
+  let str x = text ~highlight:closed.highlighted ppf x in
+  match closed.item, tags with
+  | true, None -> pp_print_string ppf " "
+  | true, Some _ -> str "< "
+  | false, None -> str "> "
+  | false, Some _ -> str "? "
+
+let comma_sep ppf () = fprintf ppf ","
+let prod_sep ~highlight ppf () =
+  pp_print_string ppf " ";
+  text ~highlight ppf "*"
+let and_sep ppf () = fprintf ppf " &"
+
+let rec print_out_type ?(highlight=false) ppf =
   function
   | Otyp_alias {non_gen; aliased; alias } ->
-      fprintf ppf "@[%a@ as %a@]"
-        print_out_type aliased
-        (ty_var ~non_gen) alias
+      hprintf highlight ppf "@[%a@ as %a@]"
+        (print_out_type ~highlight:false) aliased
+        (ty_var ~highlight:false ~non_gen) alias
   | Otyp_poly (sl, ty) ->
-      fprintf ppf "@[<hov 2>%a.@ %a@]"
+      hprintf highlight ppf "@[<hov 2>%a.@ %a@]"
         pr_vars sl
-        print_out_type ty
+        (print_out_type ~highlight:false) ty
+  | Otyp_highlight (_,x) -> print_out_type ~highlight:true ppf x
   | ty ->
-      print_out_type_1 ppf ty
+      print_out_type_1 ~highlight ppf ty
 
-and print_out_type_1 ppf =
+and print_out_type_1 ?(highlight=false) ppf =
   function
     Otyp_arrow (lab, ty1, ty2) ->
       pp_open_box ppf 0;
-      print_arg_label ppf lab;
+      may_highlight print_arg_label ppf lab;
       print_out_type_2 ~arg:true ppf ty1;
-      pp_print_string ppf " ->";
+      pp_print_string ppf " ";
+      text ~highlight ppf "->";
       pp_print_space ppf ();
       print_out_type_1 ppf ty2;
       pp_close_box ppf ()
   | Otyp_functor (lab, id, pack, ty) ->
       pp_open_box ppf 0;
-      print_arg_label ppf lab;
-      pp_print_string ppf "(module ";
+      may_highlight print_arg_label ppf lab;
+      text ~highlight ppf "(module ";
       print_ident ppf id;
       pp_print_string ppf " : ";
       print_package ppf pack;
-      pp_print_string ppf ") ->";
+      text ~highlight ppf ") ->";
       pp_print_space  ppf ();
       print_out_type_1 ppf ty;
       pp_close_box ppf ()
-  | ty -> print_out_type_2 ~arg:false ppf ty
-and print_out_type_2 ~arg ppf =
+  | Otyp_highlight (_,x) -> print_out_type_1 ~highlight:true ppf x
+  | ty -> print_out_type_2 ~arg:false ~highlight ppf ty
+and print_out_type_2 ~arg ?(highlight=false) ppf =
   function
     Otyp_tuple tyl ->
       (* Tuples require parens in argument function argument position (~arg)
          when the first element has a label. *)
       let parens =
         match tyl with
-        | (Some _, _) :: _ -> arg
+        | ({item=Some _; _}, _) :: _ -> arg
         | _ -> false
       in
       if parens then pp_print_char ppf '(';
       let print_elem ppf (label, ty) =
         pp_open_box ppf 0;
-        print_label_type ppf label;
+        may_highlight print_label_type ppf label;
         print_simple_out_type ppf ty;
         pp_close_box ppf ()
       in
-      fprintf ppf "@[<0>%a@]" (print_typlist print_elem " *") tyl;
+      fprintf ppf "@[<0>%a@]"
+        (print_typlist print_elem (prod_sep ~highlight)) tyl;
       if parens then pp_print_char ppf ')'
-  | ty -> print_simple_out_type ppf ty
-and print_simple_out_type ppf =
+  | Otyp_highlight (_,x) -> print_out_type_2 ~arg ~highlight:true ppf x
+  | ty -> print_simple_out_type ~highlight ppf ty
+and print_simple_out_type ?(highlight=false) ppf =
   function
     Otyp_class (id, tyl) ->
-      fprintf ppf "@[%a#%a@]" print_typargs tyl print_ident id
+      fprintf ppf "@[%a#%a@]" print_typargs tyl
+        (hprint_ident ~highlight) id
   | Otyp_constr (id, tyl) ->
       pp_open_box ppf 0;
       print_typargs ppf tyl;
-      print_ident ppf id;
+      hprint_ident ~highlight ppf id;
       pp_close_box ppf ()
-  | Otyp_object { fields; row} ->
-      fprintf ppf "@[<2>< %a >@]"
+  | Otyp_object {fields; row} ->
+      hprintf highlight ppf "@[<2>< %a >@]"
         (print_object_fields row) fields
-  | Otyp_stuff s -> pp_print_string ppf s
-  | Otyp_var (non_gen, s) -> ty_var ~non_gen ppf s
-  | Otyp_variant (row_fields, closed, tags) ->
-      let print_present ppf =
-        function
-          None | Some [] -> ()
+  | Otyp_stuff s -> text ~highlight ppf s
+  | Otyp_var (non_gen, s) -> ty_var ~highlight ~non_gen ppf s
+  | Otyp_variant { fields=row_fields; closed; presents=tags } ->
+      let print_present ppf = function
+        | None | Some [] -> ()
         | Some l -> fprintf ppf "@;<1 -2>> @[<hov>%a@]" pr_present l
       in
       let print_fields ppf =
@@ -371,28 +428,31 @@ and print_simple_out_type ppf =
               ppf fields
         | Ovar_typ typ ->
             (* conflict with class argument after arrow at [ t ] *)
-            if closed && tags = None then pp_print_string ppf "| ";
+            if closed.item && tags = None then pp_print_string ppf "| ";
             print_simple_out_type ppf typ
       in
-      fprintf ppf "@[<hov>[%s@[<hv>@[<hv>%a@]%a@]@ ]@]"
-        (if closed then if tags = None then " " else "< "
-         else if tags = None then "> " else "? ")
+      hprintf highlight ppf "@[<hov>[%t@[<hv>@[<hv>%a@]%a@]@ ]@]"
+        (variant_prefix ~closed ~tags)
         print_fields row_fields
         print_present tags
   | Otyp_alias _ | Otyp_poly _ | Otyp_arrow _
   | Otyp_functor _ | Otyp_tuple _ as ty ->
       pp_open_box ppf 1;
       pp_print_char ppf '(';
-      print_out_type ppf ty;
+      print_out_type ~highlight ppf ty;
       pp_print_char ppf ')';
       pp_close_box ppf ()
   | Otyp_abstract | Otyp_open | Otyp_external _
   | Otyp_sum _ | Otyp_manifest (_, _) -> ()
   | Otyp_record lbls -> print_record_decl ppf lbls
   | Otyp_module pack ->
-      fprintf ppf "@[<1>(module %a)@]" print_package pack
+      fprintf ppf "@[<1>(%a %a)@]"
+        (text ~highlight) "module"
+        print_package pack
   | Otyp_attribute (t, attr) ->
-      fprintf ppf "@[<1>(%a [@@%s])@]" print_out_type t attr.oattr_name
+      fprintf ppf "@[<1>(%a [@@%s])@]"
+        (print_out_type ~highlight) t attr.oattr_name
+  | Otyp_highlight (_,x) -> print_simple_out_type ~highlight:true ppf x
 and print_package ppf pack =
   fprintf ppf "%a" print_ident pack.opack_path;
   let first = ref true in
@@ -400,7 +460,8 @@ and print_package ppf pack =
     (fun (s, t) ->
       let sep = if !first then (first := false; "with") else "and" in
       fprintf ppf " %s type %a = %a" sep
-        print_flattened_ident s print_out_type t
+        (may_highlight print_flattened_ident) s
+        (print_out_type ~highlight:false) t
     )
     pack.opack_constraints
 and print_record_decl ppf lbls =
@@ -409,27 +470,38 @@ and print_record_decl ppf lbls =
 and print_object_fields row ppf =
   function
     [] ->
-      begin match row with
+      begin match row.item with
       | Orow_closed -> ()
-      | Orow_open_anonymous -> fprintf ppf ".."
-      | Orow_open ty -> fprintf ppf ".. as %a" print_out_type ty
+      | Orow_open_anonymous ->
+          text ~highlight:row.highlighted ppf ".."
+      | Orow_open ty ->
+         hprintf row.highlighted ppf ".. as %a"
+           (print_out_type ~highlight:false) ty
       end
   | [s, t] ->
-      fprintf ppf "%a : %a" print_lident s print_out_type t;
-      if row <> Orow_closed then fprintf ppf ";@ ";
+      fprintf ppf "%a : %a"
+        (may_highlight hprint_lident) s
+        (print_out_type ~highlight:false) t;
+      if row.item <> Orow_closed then fprintf ppf ";@ ";
       print_object_fields row ppf []
   | (s, t) :: l ->
       fprintf ppf "%a : %a;@ %a"
-        print_lident s print_out_type t (print_object_fields row) l
-and print_row_field ppf (l, opt_amp, tyl) =
+        (may_highlight hprint_lident) s
+        (print_out_type ~highlight:false) t
+        (print_object_fields row) l
+and print_row_field ppf hfield =
+  let field = hfield.item in
   let pr_of ppf =
-    if opt_amp then fprintf ppf " of@ &@ "
-    else if tyl <> [] then fprintf ppf " of@ "
+    if field.constant.item then
+      fprintf ppf " of@ %a@ "
+        (text ~highlight:field.constant.highlighted) "&"
+    else if field.argument_conjunction <> [] then fprintf ppf " of@ "
     else fprintf ppf ""
   in
-  fprintf ppf "@[<hv 2>`%a%t%a@]" print_lident l pr_of
-    (print_typlist print_out_type " &")
-    tyl
+  hprintf hfield.highlighted ppf "@[<hv 2>%a%t%a@]"
+    (may_highlight pr_tag) field.name pr_of
+    (print_typlist print_out_type and_sep)
+    field.argument_conjunction
 and print_typlist : 'a . (_ -> 'a -> _) -> _ -> _ -> 'a list -> _ =
   fun print_elem sep ppf tyl ->
   match tyl with
@@ -437,7 +509,7 @@ and print_typlist : 'a . (_ -> 'a -> _) -> _ -> _ -> 'a list -> _ =
   | [ty] -> print_elem ppf ty
   | ty :: tyl ->
       print_elem ppf ty;
-      pp_print_string ppf sep;
+      sep ppf ();
       pp_print_space ppf ();
       print_typlist print_elem sep ppf tyl
 and print_typargs ppf =
@@ -447,7 +519,7 @@ and print_typargs ppf =
   | tyl ->
       pp_open_box ppf 1;
       pp_print_char ppf '(';
-      print_typlist print_out_type "," ppf tyl;
+      print_typlist print_out_type comma_sep ppf tyl;
       pp_print_char ppf ')';
       pp_close_box ppf ();
       pp_print_space ppf ()
@@ -457,18 +529,18 @@ and print_out_label ppf {olab_name; olab_mut; olab_atomic; olab_type} =
      | Mutable -> "mutable "
      | Immutable -> "")
     print_lident olab_name
-    print_out_type olab_type
+    (print_out_type ~highlight:false) olab_type
     (match olab_atomic with Atomic -> " [@atomic]" | Nonatomic -> "")
 
 let out_label = ref print_out_label
 
-let out_type = ref print_out_type
+let out_type = ref (print_out_type ~highlight:false)
 
 let out_type_args = ref print_typargs
 
 (* Class types *)
 
-let print_type_parameter ?(non_gen=false) ppf s =
+let print_type_parameter ?(non_gen=plain false) ppf s =
   if s = "_" then fprintf ppf "_" else ty_var ~non_gen ppf s
 
 let type_parameter ppf {ot_non_gen=non_gen; ot_name=ty; ot_variance=var,inj} =
@@ -497,12 +569,13 @@ let rec print_out_class_type ppf =
         function
           [] -> ()
         | tyl ->
-            fprintf ppf "@[<1>[%a]@]@ " (print_typlist !out_type ",") tyl
+            fprintf ppf "@[<1>[%a]@]@ " (print_typlist !out_type comma_sep) tyl
       in
       fprintf ppf "@[%a%a@]" pr_tyl tyl print_ident id
   | Octy_arrow (lab, ty, cty) ->
-      fprintf ppf "@[%a%a ->@ %a@]" print_arg_label lab
-        (print_out_type_2 ~arg:true) ty print_out_class_type cty
+      fprintf ppf "@[%a%a ->@ %a@]" (print_arg_label ~highlight:false) lab
+        (print_out_type_2 ~highlight:false ~arg:true) ty
+        print_out_class_type cty
   | Octy_signature (self_ty, csil) ->
       let pr_param ppf =
         function
@@ -809,16 +882,19 @@ and print_out_constr ppf constr =
           pp_print_string ppf name
       | _ ->
           fprintf ppf "@[<2>%s of@ %a@]" name
-            (print_typlist print_simple_out_type " *") tyl
+            (print_typlist print_simple_out_type (prod_sep ~highlight:false))
+            tyl
       end
   | Some ret_type ->
       begin match tyl with
       | [] ->
-          fprintf ppf "@[<2>%s :@ %a@]" name print_simple_out_type  ret_type
+          fprintf ppf "@[<2>%s :@ %a@]" name
+            (print_simple_out_type ~highlight:false) ret_type
       | _ ->
           fprintf ppf "@[<2>%s :@ %a -> %a@]" name
-            (print_typlist print_simple_out_type " *")
-            tyl print_simple_out_type ret_type
+            (print_typlist print_simple_out_type (prod_sep ~highlight:false))
+            tyl
+            (print_simple_out_type ~highlight:false) ret_type
       end
 
 and print_out_extension_constructor ppf ext =
@@ -827,8 +903,7 @@ and print_out_extension_constructor ppf ext =
         [] -> fprintf ppf "%a" print_lident ext.oext_type_name
       | [ty_param] ->
         fprintf ppf "@[%a@ %a@]"
-          type_parameter
-          ty_param
+          type_parameter ty_param
           print_lident ext.oext_type_name
       | _ ->
         fprintf ppf "@[(@[%a)@]@ %a@]"
@@ -871,17 +946,15 @@ let _ = out_functor_parameters := print_out_functor_parameters
 
 (* Phrases *)
 
-open Format
-
 let print_out_exception ppf exn outv =
   match exn with
-    Sys.Break -> fprintf ppf "Interrupted.@."
-  | Out_of_memory -> fprintf ppf "Out of memory during evaluation.@."
+    Sys.Break -> fprintf ppf "Interrupted."
+  | Out_of_memory -> fprintf ppf "Out of memory during evaluation."
   | Stack_overflow ->
-      fprintf ppf "Stack overflow during evaluation (looping recursion?).@."
+      fprintf ppf "Stack overflow during evaluation (looping recursion?)."
   | _ -> match Printexc.use_printers exn with
-        | None -> fprintf ppf "@[Exception:@ %a.@]@." !out_value outv
-        | Some s -> fprintf ppf "@[Exception:@ %s@]@." s
+        | None -> fprintf ppf "@[Exception:@ %a.@]" !out_value outv
+        | Some s -> fprintf ppf "@[Exception:@ %s@]" s
 
 let rec print_items ppf =
   function
@@ -907,26 +980,25 @@ let rec print_items ppf =
           otyext_constructors = exts;
           otyext_private = ext.oext_private }
       in
-        fprintf ppf "@[%a@]" (Format_doc.compat !out_type_extension) te;
+        fprintf ppf "@[%a@]" !out_type_extension te;
         if items <> [] then fprintf ppf "@ %a" print_items items
   | (tree, valopt) :: items ->
       begin match valopt with
         Some v ->
-          fprintf ppf "@[<2>%a =@ %a@]" (Format_doc.compat !out_sig_item) tree
+          fprintf ppf "@[<2>%a =@ %a@]" !out_sig_item tree
             !out_value v
-      | None -> fprintf ppf "@[%a@]" (Format_doc.compat !out_sig_item) tree
+      | None -> fprintf ppf "@[%a@]" !out_sig_item tree
       end;
       if items <> [] then fprintf ppf "@ %a" print_items items
 
 let print_out_phrase ppf =
   function
     Ophr_eval (outv, ty) ->
-      fprintf ppf "@[- : %a@ =@ %a@]@." (compat !out_type) ty !out_value outv
+      fprintf ppf "@[- : %a@ =@ %a@]" !out_type ty !out_value outv
   | Ophr_signature [] -> ()
-  | Ophr_signature items -> fprintf ppf "@[<v>%a@]@." print_items items
+  | Ophr_signature items -> fprintf ppf "@[<v>%a@]" print_items items
   | Ophr_exception (exn, outv) -> print_out_exception ppf exn outv
 
 let out_phrase = ref print_out_phrase
 
 type 'a printer = 'a Format_doc.printer ref
-type 'a toplevel_printer = (Format.formatter -> 'a -> unit) ref

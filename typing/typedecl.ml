@@ -341,9 +341,10 @@ let make_constructor env loc type_path type_params svars sargs sret_type =
                 (* Expansion is not helpful here -- the restriction on GADT
                    return types is purely syntactic.  (In the worst case,
                    expansion produces gibberish.) *)
-                [Ctype.unexpanded_diff
+                Ctype.unexpanded_diff
                    ~got:ret_type
-                   ~expected:(Ctype.newconstr type_path type_params)]
+                   ~expected:(Ctype.newconstr type_path type_params)
+                   Errortrace.empty_root
               in
               Error.log_and_raise sret_type.ptyp_loc
                 (Constraint_failed (env, Errortrace.unification_error ~trace))
@@ -2201,7 +2202,8 @@ let explain_unbound_gen ppf ~params tv tl typ kwd pr =
 let explain_unbound ppf ~params tv tl typ kwd lab =
   explain_unbound_gen ppf ~params tv tl typ kwd
     (fun ppf ti ->
-       fprintf ppf "%s%a" (lab ti) Out_type.prepared_type_expr (typ ti)
+       fprintf ppf "%s%a" (lab ti)
+         (Out_type.prepared_type_expr ?htarget:None) (typ ti)
     )
 
 let explain_unbound_single ppf ~params tv ty =

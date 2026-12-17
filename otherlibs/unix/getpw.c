@@ -77,9 +77,11 @@ CAMLprim value caml_unix_getpwnam(value name)
   }
   if (entry == NULL) {
     caml_stat_free(buffer);
-    if (e != 0)
-      caml_unix_error(e, "getpwnam", Nothing);
-    caml_raise_not_found();
+    /* glibc can return ENOENT when a passwd lookup reaches an
+       unavailable NSS service, such as sss without sssd running. */
+    if (e == 0 || e == ENOENT)
+      caml_raise_not_found();
+    caml_unix_error(e, "getpwnam", Nothing);
   }
   res = alloc_passwd_entry(entry);
   caml_stat_free(buffer);
@@ -100,6 +102,8 @@ CAMLprim value caml_unix_getpwuid(value uid)
 {
   value res;
   struct passwd * entry;
+  uid_t uid_c =
+    caml_unix_uid_val(uid, "Unix.getpwuid: uid out of range");
 
 #ifdef HAVE_GETPWUID_R
   long initlen = sysconf(_SC_GETPW_R_SIZE_MAX);
@@ -109,7 +113,7 @@ CAMLprim value caml_unix_getpwuid(value uid)
   if (buffer == NULL)
     caml_unix_error(ENOMEM, "getpwuid", Nothing);
   int e;
-  while ((e = getpwuid_r(Int_val(uid), &result, buffer, len, &entry))
+  while ((e = getpwuid_r(uid_c, &result, buffer, len, &entry))
          == ERANGE) {
     len *= 2;
     char *newbuffer;
@@ -122,15 +126,17 @@ CAMLprim value caml_unix_getpwuid(value uid)
   }
   if (entry == NULL) {
     caml_stat_free(buffer);
-    if (e != 0)
-      caml_unix_error(e, "getpwuid", Nothing);
-    caml_raise_not_found();
+    /* glibc can return ENOENT when a passwd lookup reaches an
+       unavailable NSS service, such as sss without sssd running. */
+    if (e == 0 || e == ENOENT)
+      caml_raise_not_found();
+    caml_unix_error(e, "getpwuid", Nothing);
   }
   res = alloc_passwd_entry(entry);
   caml_stat_free(buffer);
 #else
   errno = 0;
-  entry = getpwuid(Int_val(uid));
+  entry = getpwuid(uid_c);
   if (entry == NULL) {
     if (errno == EINTR)
       caml_uerror("getpwuid", Nothing);

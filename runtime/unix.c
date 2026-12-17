@@ -349,8 +349,13 @@ CAMLexport int caml_read_directory(char * dirname, struct ext_table * contents)
     e = readdir(d);
     if (e == NULL) break;
     if (strcmp(e->d_name, ".") == 0 || strcmp(e->d_name, "..") == 0) continue;
-    int rc = caml_ext_table_add_noexc(contents, caml_stat_strdup(e->d_name));
-    if (rc == -1) { closedir(d); errno = ENOMEM; return -1; }
+    caml_stat_string name = caml_stat_strdup_noexc(e->d_name);
+    if (name == NULL || caml_ext_table_add_noexc(contents, name) == -1) {
+      caml_stat_free(name);
+      closedir(d);
+      errno = ENOMEM;
+      return -1;
+    }
   }
   closedir(d);
   return 0;

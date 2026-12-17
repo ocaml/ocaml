@@ -302,27 +302,27 @@ let emit_instr env i =
   | Lop(Imove | Ispill | Ireload) ->
       let src = i.arg.(0) and dst = i.res.(0) in
       if src.loc <> dst.loc then begin
-        match (src, dst) with
-        | {loc = Reg _; typ = (Val | Int | Addr)}, {loc = Reg _} ->
+        match src.loc, src.typ, dst.loc, dst.typ with
+        | Reg _, (Val | Int | Addr), Reg _, _ ->
             `	mv	{emit_reg dst}, {emit_reg src}\n`
-        | {loc = Reg _; typ = Float}, {loc = Reg _; typ = Float} ->
+        | Reg _, Float, Reg _, Float ->
             `	fmv.d   {emit_reg dst}, {emit_reg src}\n`
-        | {loc = Reg _; typ = Float}, {loc = Reg _; typ = (Val | Int | Addr)} ->
+        | Reg _, Float, Reg _, (Val | Int | Addr) ->
             `	fmv.x.d {emit_reg dst}, {emit_reg src}\n`
-        | {loc = Reg _; typ = (Val | Int | Addr)}, {loc = Stack s} ->
+        | Reg _, (Val | Int | Addr), Stack s, _ ->
             let (base, ofs) = slot_offset env s (register_class dst) in
             emit_store src ofs base
-        | {loc = Reg _; typ = Float}, {loc = Stack s} ->
+        | Reg _, Float, Stack s, _ ->
             let (base, ofs) = slot_offset env s (register_class dst) in
             emit_float_store src ofs base
-        | {loc = Stack s; typ = (Val | Int | Addr)}, {loc = Reg _} ->
+        | Stack s, (Val | Int | Addr), Reg _, _ ->
             let (base, ofs) = slot_offset env s (register_class src) in
             emit_load dst ofs base
-        | {loc = Stack s; typ = Float}, {loc = Reg _} ->
+        | Stack s, Float, Reg _, _ ->
             let (base, ofs) = slot_offset env s (register_class src) in
             emit_float_load dst ofs base
-        | {loc = Stack _}, {loc = Stack _}
-        | {loc = Unknown}, _ | _, {loc = Unknown} ->
+        | Stack _, _, Stack _, _
+        | Unknown, _, _, _ | _, _, Unknown, _ ->
             Misc.fatal_error "Emit: Imove"
       end
   | Lop(Iconst_int n) ->
