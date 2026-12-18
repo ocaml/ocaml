@@ -83,11 +83,6 @@ let do_force_val_block blk =
   update_to_forward b;
   result
 
-(* Called by [force_gen]. The tag of [blk] may be other than [lazy_tag]
-   due to concurrent forcing of lazy values. *)
-let force_gen_lazy_block ~only_val (blk : 'arg lazy_t) =
-  if only_val then do_force_val_block blk else do_force_block blk
-
 (* used in the %lazy_force primitive *)
 let force_lazy_block blk = do_force_block blk
 
@@ -116,7 +111,8 @@ let force_gen ~only_val (lzv : 'arg lazy_t) =
   (* END no safe points *)
   else if t = Obj.forcing_tag then raise Undefined
   else if t <> Obj.lazy_tag then (Obj.obj x : 'arg)
-  else force_gen_lazy_block ~only_val lzv
+  else if only_val then do_force_val_block lzv
+  else do_force_block lzv
 
 (* If [lzv] is already forced, then [indirect lzv] is [lzv].
    Otherwise it returns a fresh thunk that, when forced, will force [lzv].
