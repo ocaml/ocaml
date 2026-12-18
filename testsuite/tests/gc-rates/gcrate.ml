@@ -695,7 +695,8 @@ let () =
     Printf.printf "  idle       %7.2f GiB/s\n" (gib_s w.idle idle_ns);
     Printf.printf "  mark       %7.2f GiB/s\n" (gib_s (w.mark + w.ephe_mark)
                                                       (mark_ns + ephe_mark_ns));
-    Printf.printf "  ephe       %7.2f GiB/s\n" (gib_s w.sweep ephe_sweep_ns);
+    Printf.printf "  ephe       %7.2f GiB/s\n" (gib_s w.ephe_sweep
+                                                      ephe_sweep_ns);
     Printf.printf
       "  compaction %7.2f GiB/s (steady: %.2f GiB heap compacted in \
        %.3f s)\n"

@@ -361,15 +361,6 @@ CAMLexport CAMLweakdef void caml_modify (volatile value *fp, value val)
    thing, which is to call Caml_update_major_alloc_off_heap, but only when
    the block that holds the off-heap memory goes into the major heap
    (by promotion or direct allocation).
-
-   Dependent memory is all memory blocks allocated out of the heap
-   that depend on the GC (and finalizers) for deallocation.
-   For the GC to take dependent memory into account when computing
-   its automatic speed setting,
-   you must call [caml_alloc_dependent_memory] when you allocate some
-   dependent memory, and [caml_free_dependent_memory] when you
-   free it.  In both cases, you pass as argument the size (in bytes)
-   of the block being allocated or freed.
 */
 CAMLexport void caml_alloc_dependent_memory (mlsize_t nbytes)
 {

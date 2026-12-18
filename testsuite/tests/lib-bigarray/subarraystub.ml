@@ -47,7 +47,7 @@ let () =
   sub_2d_test orig 1 2047 3 47;
   let rec loop () =
     let (ba : (_, _, _) Bigarray.Array2.t) =
-      sub_2d orig 1 2047 3 47
+      sub_2d orig 1 2047 3 47 |> Sys.opaque_identity
     in
     Gc.minor ();
     ignore (Sys.opaque_identity ba)
