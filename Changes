@@ -329,6 +329,11 @@ Working version
   more than one domain has pending events.
   (Nick Barnes, review by Tim McGilchrist and Edwin Török)
 
+- #15423: `Runtime_events.read_poll` reports the ring corrupted when header
+  offsets are not aligned as required for its data type.
+  (Edwin Török, report by Sam Moelius, suggestions by Tim McGilchrist,
+   review by Nick Barnes, Tim McGilchrist, and Benjamin Canou)
+
 OCaml 5.6.0
 -----------
 
