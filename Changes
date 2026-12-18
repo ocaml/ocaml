@@ -7,6 +7,13 @@ Working version
 
 ### Runtime system:
 
+* #?????: Runtime_events.start and caml_runtime_events_start use an in-memory
+  ring buffer instead of an external events file. External monitoring using
+  OCAML_RUNTIME_EVENTS_START is unchanged (and overrides this behaviour).
+  OCAML_RUNTIME_EVENTS_PRESERVE and OCAML_RUNTIME_EVENTS_DIR no longer have
+  any effect without OCAML_RUNTIME_EVENTS_START.
+  (Fabian Hemmer, review by ...)
+
 - #15049: Add a runtime events lifecycle event EV_PROCESS_CREATE, emitted on
   all platforms when a child process is created by Unix.create_process and the
   functions built on it.

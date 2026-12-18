@@ -49,6 +49,9 @@ struct caml_runtime_events_cursor {
   int cursor_open;                  /* has this cursor been opened? */
   atomic_uintnat cursor_in_poll;    /* cursor is inside a read_poll() */
   void *map;
+  /* reference to the mapping of the ring buffers, if this cursor reads events
+     from the current process, NULL otherwise */
+  struct runtime_events_mapping *runtime_mapping;
   struct runtime_events_metadata_header metadata; /* copy of ring metadata */
   uint64_t *current_positions;      /* positions in the rings for each domain */
   size_t ring_file_size_bytes; /* size of the runtime_events file in bytes */
@@ -93,43 +96,34 @@ static int format_runtime_ring_file(
   char_os *ring_file;
   int ret;
 
-  if (input_pid < 0) {
-    /* Attaching to this process' ring, if it exists */
-    ring_file = caml_runtime_events_current_location();
-    if (ring_file == NULL) {
-      ret = E_NO_CURRENT_RING; /* could also be allocation failure */
-      goto fail_current_file;
-    }
+  /* Attaching to a process by directory and PID */
+  int len, err;
+  if (input_path) {
+    len = snprintf_os(NULL, 0, T("%s/%d.events"), input_path, input_pid);
   } else {
-    /* Attaching to a process by directory and PID */
-    int len, err;
-    if (input_path) {
-      len = snprintf_os(NULL, 0, T("%s/%d.events"), input_path, input_pid);
-    } else {
-      len = snprintf_os(NULL, 0, T("%d.events"), input_pid);
-    }
-    if (len < 0) {
-      ret = E_PATH_FAILURE;
-      goto fail_measure;
-    }
+    len = snprintf_os(NULL, 0, T("%d.events"), input_pid);
+  }
+  if (len < 0) {
+    ret = E_PATH_FAILURE;
+    goto fail_measure;
+  }
 
-    ring_file = caml_stat_alloc_noexc((len + 1) * sizeof(char_os));
-    if (ring_file == NULL) {
-      ret = E_ALLOC_FAIL;
-      goto fail_alloc_file;
-    }
+  ring_file = caml_stat_alloc_noexc((len + 1) * sizeof(char_os));
+  if (ring_file == NULL) {
+    ret = E_ALLOC_FAIL;
+    goto fail_alloc_file;
+  }
 
-    if (input_path) {
-      err = snprintf_os(ring_file, len + 1,
-                        T("%s/%d.events"), input_path, input_pid);
-    } else {
-      err = snprintf_os(ring_file, len + 1,
-                        T("%d.events"), input_pid);
-    }
-    if (err != len) {
-      ret = E_PATH_FAILURE;
-      goto fail_snprintf;
-    }
+  if (input_path) {
+    err = snprintf_os(ring_file, len + 1,
+                      T("%s/%d.events"), input_path, input_pid);
+  } else {
+    err = snprintf_os(ring_file, len + 1,
+                      T("%d.events"), input_pid);
+  }
+  if (err != len) {
+    ret = E_PATH_FAILURE;
+    goto fail_snprintf;
   }
 
   *out_ring_file = ring_file;
@@ -139,7 +133,6 @@ static int format_runtime_ring_file(
   caml_stat_free(ring_file);
  fail_measure:
  fail_alloc_file:
- fail_current_file:
   return ret;
 }
 
@@ -241,13 +234,17 @@ cursor_map_ring_file(struct caml_runtime_events_cursor *cursor,
 /* unmaps the ring file from a cursor */
 static void cursor_unmap_ring_file(struct caml_runtime_events_cursor *cursor)
 {
+  if (cursor->runtime_mapping != NULL) {
+    caml_runtime_events_release_mapping(cursor->runtime_mapping);
+  } else {
 #ifdef _WIN32
-  UnmapViewOfFile(cursor->map);
-  CloseHandle(cursor->ring_file_handle);
-  CloseHandle(cursor->ring_handle);
+    UnmapViewOfFile(cursor->map);
+    CloseHandle(cursor->ring_file_handle);
+    CloseHandle(cursor->ring_handle);
 #else
-  munmap(cursor->map, cursor->ring_file_size_bytes);
+    munmap(cursor->map, cursor->ring_file_size_bytes);
 #endif
+  }
 }
 
 runtime_events_error caml_runtime_events_create_cursor(
@@ -265,16 +262,27 @@ runtime_events_error caml_runtime_events_create_cursor(
   /* zero out all fields, notably the callbacks */
   memset(cursor, 0, sizeof(*cursor));
 
-  char_os *ring_file;
-  ret = format_runtime_ring_file(runtime_events_path, pid,
-                                 &ring_file);
-  if (ret != E_SUCCESS) {
-    goto fail_format_file;
-  }
+  char_os *ring_file = NULL;
+  if (pid < 0) {
+    /* Attaching to this process' ring, which may not be backed by a file */
+    cursor->runtime_mapping =
+      caml_runtime_events_acquire_mapping(&cursor->map,
+                                          &cursor->ring_file_size_bytes);
+    if (cursor->runtime_mapping == NULL) {
+      ret = E_NO_CURRENT_RING;
+      goto fail_acquire_mapping;
+    }
+  } else {
+    ret = format_runtime_ring_file(runtime_events_path, pid,
+                                   &ring_file);
+    if (ret != E_SUCCESS) {
+      goto fail_format_file;
+    }
 
-  ret = cursor_map_ring_file(cursor, ring_file);
-  if (ret != E_SUCCESS) {
-    goto fail_map_ring_file;
+    ret = cursor_map_ring_file(cursor, ring_file);
+    if (ret != E_SUCCESS) {
+      goto fail_map_ring_file;
+    }
   }
 
   cursor->metadata = *(struct runtime_events_metadata_header*)cursor->map;
@@ -309,6 +317,7 @@ runtime_events_error caml_runtime_events_create_cursor(
  fail_map_ring_file:
   caml_stat_free(ring_file);
  fail_format_file:
+ fail_acquire_mapping:
   caml_stat_free(cursor);
  fail_alloc_cursor:
   return ret;

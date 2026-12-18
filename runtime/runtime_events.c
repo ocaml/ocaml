@@ -71,9 +71,12 @@ potentially only read the ring when some anomalous event occurs. No coordination
 is needed with consumers who read the events - they detect races with the
 producer and discard events when that happens.
 
-The producer code is contained here . By default a <pid>.events file is created
-in the current directory (overridable by setting OCAML_RUNTIME_EVENTS_DIR).
-This file contains a ring buffer for each possible domain
+The producer code is contained here. If runtime events are started by the
+OCAML_RUNTIME_EVENTS_START environment variable, a <pid>.events file is created
+in the current directory (overridable by setting OCAML_RUNTIME_EVENTS_DIR), so
+that external consumers can read it. Otherwise, the ring buffers are placed in
+anonymous shared memory, which can only be read from within the process.
+This memory contains a ring buffer for each possible domain
 (caml_params->max_domains). It is laid out in a structure that enables sparsity.
 On-disk (or in-memory) footprint is proportional to the max number of
 concurrent domains the process has ever run.
@@ -96,9 +99,15 @@ On disk structure:
 
 typedef enum { EV_RUNTIME, EV_USER } ev_category;
 
+struct runtime_events_mapping {
+  struct runtime_events_metadata_header *base;
+  size_t size;
+  atomic_uintnat refcount;
+};
+
 /* These store state for the current ring buffers open for writing */
+static struct runtime_events_mapping *current_mapping = NULL;
 static struct runtime_events_metadata_header *current_metadata = NULL;
-static size_t current_ring_total_size;
 static char_os *runtime_events_path;
 static char_os *current_ring_loc = NULL;
 
@@ -117,6 +126,11 @@ static int ring_size_words;
   tooling to analyse very short running programs where there would
   be a race to read their ring buffers. */
 static int preserve_ring = 0;
+
+/* This is set when an events ring buffer file is created. Otherwise, the
+   runtime API creates an in-memory buffer on the first call to
+   caml_runtime_events_start */
+static int external_ring = 0;
 
 static atomic_uintnat runtime_events_enabled = 0;
 static atomic_uintnat runtime_events_paused = 0;
@@ -158,7 +172,10 @@ void caml_runtime_events_init(void) {
   preserve_ring =
             caml_secure_getenv(T("OCAML_RUNTIME_EVENTS_PRESERVE")) ? 1 : 0;
 
-  if (caml_secure_getenv(T("OCAML_RUNTIME_EVENTS_START"))) {
+  external_ring =
+            caml_secure_getenv(T("OCAML_RUNTIME_EVENTS_START")) ? 1 : 0;
+
+  if (external_ring) {
     runtime_events_create_from_stw_single();
     /* stw_single: mutators and domains have not started yet. */
   }
@@ -168,28 +185,59 @@ void caml_runtime_events_init(void) {
    unless we are sure there is only a single domain running (e.g after a fork)
 */
 static void runtime_events_teardown_from_stw_single(int remove_file) {
-#ifdef _WIN32
-    UnmapViewOfFile(current_metadata);
-    CloseHandle(ring_file_handle);
-    CloseHandle(ring_handle);
+    caml_runtime_events_release_mapping(current_mapping);
+    current_mapping = NULL;
+    current_metadata = NULL;
 
-    if( remove_file ) {
-      DeleteFile(current_ring_loc);
+#ifdef _WIN32
+    if (ring_file_handle != INVALID_HANDLE_VALUE) {
+      CloseHandle(ring_file_handle);
     }
+    CloseHandle(ring_handle);
+#endif
+
+    if (current_ring_loc != NULL) {
+      if( remove_file ) {
+#ifdef _WIN32
+        DeleteFile(current_ring_loc);
+#else
+        unlink(current_ring_loc);
+#endif
+      }
+      caml_stat_free(current_ring_loc);
+      current_ring_loc = NULL;
+    }
+
+    atomic_store_release(&runtime_events_enabled, 0);
+}
+
+CAMLexport struct runtime_events_mapping *
+caml_runtime_events_acquire_mapping(void **map, size_t *size)
+{
+  /* The runtime lock must be held, so [current_mapping] cannot be torn down
+     concurrently */
+  struct runtime_events_mapping *mapping = current_mapping;
+  if (mapping != NULL) {
+    (void)caml_atomic_counter_incr(&mapping->refcount);
+    *map = mapping->base;
+    *size = mapping->size;
+  }
+  return mapping;
+}
+
+CAMLexport void
+caml_runtime_events_release_mapping(struct runtime_events_mapping *mapping)
+{
+  if (caml_atomic_counter_decr(&mapping->refcount) == 0) {
+#ifdef _WIN32
+    UnmapViewOfFile(mapping->base);
 #else
     /* This cast is necessary for compatibility with Illumos' non-POSIX
       mmap/munmap */
-    munmap((void*)current_metadata, current_ring_total_size);
-
-    if( remove_file ) {
-      unlink(current_ring_loc);
-    }
+    munmap((void*)mapping->base, mapping->size);
 #endif
-
-    caml_stat_free(current_ring_loc);
-    current_metadata = NULL;
-
-    atomic_store_release(&runtime_events_enabled, 0);
+    caml_stat_free(mapping);
+  }
 }
 
 void caml_runtime_events_post_fork(void) {
@@ -208,18 +256,6 @@ void caml_runtime_events_post_fork(void) {
 
     /* We still have the path and ring size from our parent */
     caml_runtime_events_start();
-  }
-}
-
-/* Return the path of the ring buffers file of this process, or NULL
-   if runtime events are not enabled. This is used in the consumer to
-   read the ring buffers of the current process. Always returns a
-   freshly-allocated string. */
-char_os* caml_runtime_events_current_location(void) {
-  if( atomic_load_acquire(&runtime_events_enabled) ) {
-    return caml_stat_strdup_noexc_os(current_ring_loc);
-  } else {
-    return NULL;
   }
 }
 
@@ -256,37 +292,39 @@ static void runtime_events_create_from_stw_single(void) {
   /* Don't initialise runtime_events twice */
   if (!atomic_load_acquire(&runtime_events_enabled)) {
     size_t ring_headers_length, ring_data_length;
+    struct runtime_events_mapping *mapping;
 #ifdef _WIN32
     DWORD pid = GetCurrentProcessId();
 #else
-    int ring_fd, ret;
     long int pid = getpid();
 #endif
 
-    int path_len, err;
+    if (external_ring) {
+      int path_len, err;
 
-    if (runtime_events_path) {
-      path_len = snprintf_os(NULL, 0, T("%s/%ld.events"),
-                             runtime_events_path, pid);
-    } else {
-      path_len = snprintf_os(NULL, 0, T("%ld.events"), pid);
-    }
-    if (path_len < 0) {
-      caml_fatal_error("runtime_events: cannot format the ring buffer path");
-    }
+      if (runtime_events_path) {
+        path_len = snprintf_os(NULL, 0, T("%s/%ld.events"),
+                               runtime_events_path, pid);
+      } else {
+        path_len = snprintf_os(NULL, 0, T("%ld.events"), pid);
+      }
+      if (path_len < 0) {
+        caml_fatal_error("runtime_events: cannot format the ring buffer path");
+      }
 
-    /* The length is in char_os, which is wider than a byte on Windows. */
-    current_ring_loc = caml_stat_alloc((path_len + 1) * sizeof(char_os));
+      /* The length is in char_os, which is wider than a byte on Windows. */
+      current_ring_loc = caml_stat_alloc((path_len + 1) * sizeof(char_os));
 
-    if (runtime_events_path) {
-      err = snprintf_os(current_ring_loc, path_len + 1,
-                        T("%s/%ld.events"), runtime_events_path, pid);
-    } else {
-      err = snprintf_os(current_ring_loc, path_len + 1,
-                        T("%ld.events"), pid);
-    }
-    if (err != path_len) {
-      caml_fatal_error("runtime_events: cannot format the ring buffer path");
+      if (runtime_events_path) {
+        err = snprintf_os(current_ring_loc, path_len + 1,
+                          T("%s/%ld.events"), runtime_events_path, pid);
+      } else {
+        err = snprintf_os(current_ring_loc, path_len + 1,
+                          T("%ld.events"), pid);
+      }
+      if (err != path_len) {
+        caml_fatal_error("runtime_events: cannot format the ring buffer path");
+      }
     }
 
     /* Computed in 64 bits: max_domains * ring_size_bytes can exceed the range
@@ -305,28 +343,33 @@ static void runtime_events_create_from_stw_single(void) {
                        "space, reduce OCAMLRUNPARAM e or d", ring_total_size);
     }
 
-    current_ring_total_size = (size_t)ring_total_size;
+    size_t current_ring_total_size = (size_t)ring_total_size;
 
 #ifdef _WIN32
-    ring_file_handle = CreateFile(
-      current_ring_loc,
-      GENERIC_READ | GENERIC_WRITE,
-      FILE_SHARE_READ | FILE_SHARE_WRITE,
-      NULL,
-      CREATE_ALWAYS,
-      FILE_ATTRIBUTE_NORMAL,
-      NULL
-    );
+    if (current_ring_loc != NULL) {
+      ring_file_handle = CreateFile(
+        current_ring_loc,
+        GENERIC_READ | GENERIC_WRITE,
+        FILE_SHARE_READ | FILE_SHARE_WRITE,
+        NULL,
+        CREATE_ALWAYS,
+        FILE_ATTRIBUTE_NORMAL,
+        NULL
+      );
 
-    if (ring_file_handle == INVALID_HANDLE_VALUE) {
-      char* ring_loc_u8 = caml_stat_strdup_of_os(current_ring_loc);
-      if (ring_loc_u8) {
-        caml_fatal_error("Couldn't open ring buffer file: %s",
-                         ring_loc_u8);
-        caml_stat_free(ring_loc_u8);
-      } else {
-        caml_fatal_error("Couldn't open ring buffer file");
+      if (ring_file_handle == INVALID_HANDLE_VALUE) {
+        char* ring_loc_u8 = caml_stat_strdup_of_os(current_ring_loc);
+        if (ring_loc_u8) {
+          caml_fatal_error("Couldn't open ring buffer file: %s",
+                           ring_loc_u8);
+          caml_stat_free(ring_loc_u8);
+        } else {
+          caml_fatal_error("Couldn't open ring buffer file");
+        }
       }
+    } else {
+      /* the mapping is backed by Window's system paging file */
+      ring_file_handle = INVALID_HANDLE_VALUE;
     }
 
     /* Shifting a 32-bit size_t by 32 is undefined, so widen first. */
@@ -355,31 +398,37 @@ static void runtime_events_create_from_stw_single(void) {
       caml_fatal_error("failed to map view of file");
     }
 #else
-    ring_fd =
-        open(current_ring_loc, O_RDWR | O_CREAT, (S_IRUSR | S_IWUSR));
+    void *map;
 
-    if (ring_fd < 0) {
-      caml_fatal_error("Couldn't open ring buffer loc: %s",
-                        current_ring_loc);
+    if (current_ring_loc != NULL) {
+      int ring_fd =
+          open(current_ring_loc, O_RDWR | O_CREAT, (S_IRUSR | S_IWUSR));
+
+      if (ring_fd < 0) {
+        caml_fatal_error("Couldn't open ring buffer loc: %s",
+                          current_ring_loc);
+      }
+
+      if (ftruncate(ring_fd, current_ring_total_size) < 0) {
+        caml_fatal_error("Can't resize ring buffer");
+      }
+
+      map = mmap(NULL, current_ring_total_size,
+                 PROT_READ | PROT_WRITE, MAP_SHARED, ring_fd, 0);
+
+      close(ring_fd);
+    } else {
+      /* use MAP_SHARED so forked children share this mapping
+         (like the mapped events file) */
+      map = mmap(NULL, current_ring_total_size, PROT_READ | PROT_WRITE,
+                 MAP_SHARED | MAP_ANONYMOUS, -1, 0);
     }
 
-    ret = ftruncate(ring_fd, current_ring_total_size);
-
-    if (ret < 0) {
-      caml_fatal_error("Can't resize ring buffer");
-    }
-
-    /* This cast is necessary for compatibility with Illumos' non-POSIX
-      mmap/munmap */
-    current_metadata = (struct runtime_events_metadata_header*)
-                        mmap(NULL, current_ring_total_size,
-                            PROT_READ | PROT_WRITE, MAP_SHARED, ring_fd, 0);
-
-    if (current_metadata == MAP_FAILED) {
+    if (map == MAP_FAILED) {
       caml_fatal_error("Unable to mmap ring buffer");
     }
 
-    close(ring_fd);
+    current_metadata = map;
 #endif
     ring_headers_length =
         caml_params->max_domains * sizeof(struct runtime_events_buffer_header);
@@ -418,6 +467,16 @@ static void runtime_events_create_from_stw_single(void) {
       ring_buffer->ring_head = 0;
       ring_buffer->ring_tail = 0;
     }
+
+    mapping = caml_stat_alloc_noexc(sizeof(struct runtime_events_mapping));
+    if (mapping == NULL) {
+      caml_fatal_error("Unable to allocate ring buffer mapping");
+    }
+    mapping->base = current_metadata;
+    mapping->size = current_ring_total_size;
+    /* the reference held by the runtime */
+    caml_atomic_counter_init(&mapping->refcount, 1);
+    current_mapping = mapping;
 
     // at the same instant: snapshot user_events list and set
     // runtime_events_enabled to 1
@@ -532,7 +591,8 @@ CAMLprim value caml_ml_runtime_events_path(value vunit) {
   CAMLparam0();
   CAMLlocal2 (res, str);
   res = Val_none;
-  if (atomic_load_acquire(&runtime_events_enabled)) {
+  if (atomic_load_acquire(&runtime_events_enabled)
+      && current_ring_loc != NULL) {
     /* The allocation might GC, which could allow another domain to
      * nuke current_ring_loc, so we snapshot it first. */
     char_os *current_ring_loc_str = caml_stat_strdup_os(current_ring_loc);
