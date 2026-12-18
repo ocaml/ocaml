@@ -643,7 +643,6 @@ LBL(caml_reraise_exn_stash):
     /* Switch to C stack */
         lg      %r15, Caml_state(c_stack)
         PREPARE_FOR_C_CALL
-        CFI_ADJUST(RESERVED_STACK)
         brasl %r14, GCALL(caml_stash_backtrace)
         CLEANUP_AFTER_C_CALL
     /* Restore exception bucket and raise */
