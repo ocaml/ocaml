@@ -100,11 +100,19 @@ caml_hot__code_end:
 
 /* Function prologue and epilogue */
 
+#ifdef ASM_CFI_SUPPORTED
+/* The caller's %r15 is CFA - 160 (factored offset 20, data alignment -8) */
+#define CFI_CALLER_SP .cfi_escape DW_CFA_val_offset, DW_REG_r15, 20
+#else
+#define CFI_CALLER_SP
+#endif
+
 #define ENTER_FUNCTION \
         lay     %r15, -8(%r15); \
         CFI_ADJUST(8); \
         stg     %r14, 0(%r15); \
-        CFI_OFFSET(14, -168)
+        CFI_OFFSET(14, -168); \
+        CFI_CALLER_SP
 
 #define LEAVE_FUNCTION \
         lg      %r14, 0(%r15); \
