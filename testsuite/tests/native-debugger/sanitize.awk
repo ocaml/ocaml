@@ -65,6 +65,9 @@
     # Replace printed match results
     gsub("1 match found in /(.*):$", "1 match found in \"XXXX\":")
 
+    # Drop the source line GDB prints after stopping in a runtime C file
+    if (prevline ~ /at runtime\/[a-z_]+\.c:XX$/ && $0 ~ /^[0-9]+\t/) next
+
     # Remove trailing blanks
     gsub(/[ \t\r]+$/, "")
 

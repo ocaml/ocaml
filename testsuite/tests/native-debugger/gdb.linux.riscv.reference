@@ -6,6 +6,7 @@ Breakpoint 5 at 0x00000000000000: file meander.ml, line XXX.
 Breakpoint 6 at 0x00000000000000: file meander.ml, line XXX.
 Breakpoint 7 at 0x00000000000000: file meander_c.c, line XXX.
 Breakpoint 8 at 0x00000000000000: file meander_c.c, line XXX.
+Breakpoint 9 at 0x00000000000000: file runtime/fiber.c, line XXX.
 Breakpoint 1, <signal handler called>
 frame X: caml_start_program
 frame X: caml_startup_common
@@ -63,9 +64,31 @@ frame X: caml_startup_common
 frame X: caml_startup
 frame X: caml_main
 frame X: main
+Breakpoint 9, caml_free_stack (stack=0x00000000000000) at runtime/fiber.c:XX
+frame X: caml_free_stack
+frame X: caml_runstack
+frame X: camlMeander.entry
+frame X: caml_program
+frame X: caml_start_program
+frame X: caml_startup_common
+frame X: caml_startup_common
+frame X: caml_startup
+frame X: caml_main
+frame X: main
 Breakpoint 6, camlMeander.on_perform () at meander.ml:35
 35	  Sys.opaque_identity 99
 frame X: camlMeander.on_perform
+frame X: caml_runstack
+frame X: camlMeander.entry
+frame X: caml_program
+frame X: caml_start_program
+frame X: caml_startup_common
+frame X: caml_startup_common
+frame X: caml_startup
+frame X: caml_main
+frame X: main
+Breakpoint 9, caml_free_stack (stack=0x00000000000000) at runtime/fiber.c:XX
+frame X: caml_free_stack
 frame X: caml_runstack
 frame X: camlMeander.entry
 frame X: caml_program
