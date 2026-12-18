@@ -86,6 +86,12 @@ Working version
   an `int` result).
   (Pascal Cuoq, review by Stefan Muenzel)
 
+- #7826, #15515: Split the wrapper of a function with optional arguments once,
+  in `Simplif`, instead of once per function group in each middle end.
+  Compiling functions nested in functions with optional arguments is no
+  longer quadratic in the nesting depth.
+  (Yihang Liu)
+
 ### Standard library:
 
 - #15168: `Scanf.unescaped`, `%S` and `%C` now accept all the escape sequences
