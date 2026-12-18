@@ -334,6 +334,11 @@ Working version
   (Edwin Török, report by Sam Moelius, suggestions by Tim McGilchrist,
    review by Nick Barnes, Tim McGilchrist, and Benjamin Canou)
 
+- #15525: Fix a stack overflow in the bytecode interpreter when a partial
+  application with many arguments is applied on a stack with little free
+  space (for example, in a new fiber).
+  (Leo Lee, review by Nick Barnes and ????)
+
 OCaml 5.6.0
 -----------
 
