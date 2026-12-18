@@ -92,6 +92,7 @@ utils_SOURCES = $(addprefix utils/, \
   domainstate.mli domainstate.ml \
   binutils.mli binutils.ml \
   lazy_backtrack.mli lazy_backtrack.ml \
+  bitvector.mli bitvector.ml \
   diffing.mli diffing.ml \
   diffing_with_keys.mli diffing_with_keys.ml \
   stable_matching.mli stable_matching.ml \
