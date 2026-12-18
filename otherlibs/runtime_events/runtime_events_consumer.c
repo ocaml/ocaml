@@ -465,7 +465,7 @@ caml_runtime_events_read_poll(struct caml_runtime_events_cursor *cursor,
                          void *callback_data, uintnat max_events,
                          uintnat *events_consumed) {
   uintnat consumed = 0;
-  int start_domain = cursor->next_read_domain;
+  int start_domain;
   uint64_t ring_head, ring_tail;
   int early_exit = 0;
 
@@ -474,6 +474,8 @@ caml_runtime_events_read_poll(struct caml_runtime_events_cursor *cursor,
   runtime_events_error ret = set_cursor(cursor, CURSOR_BUSY);
   if (ret != E_SUCCESS)
     return ret;
+
+  start_domain = cursor->next_read_domain;
 
   if (cursor->metadata.headers_offset > cursor->ring_file_size_bytes
       || !cursor->metadata.ring_size_elements
