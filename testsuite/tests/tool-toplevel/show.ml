@@ -181,3 +181,16 @@ module U :
 module type OT = Set.OrderedType
 module type OT = sig type t val compare : t -> t -> int end
 |}];;
+
+(* The item printed for a module of another compilation unit is bound to
+   a persistent identifier. *)
+#show_module Unit;;
+[%%expect {|
+module Unit :
+  sig
+    type t = unit = ()
+    val equal : t -> t -> bool
+    val compare : t -> t -> int
+    val to_string : t -> string
+  end
+|}];;
