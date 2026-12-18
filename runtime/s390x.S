@@ -871,7 +871,6 @@ LBL(caml_runstack_1):
         CFI_DEF_CFA_REGISTER(DW_REG_r9)
         lg      %r15, Caml_state(c_stack)
         PREPARE_FOR_C_CALL
-        CFI_ADJUST(RESERVED_STACK)
         brasl %r14, GCALL(caml_free_stack)
         CLEANUP_AFTER_C_CALL
     /* switch directly to parent stack */
