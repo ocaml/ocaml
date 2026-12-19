@@ -73,13 +73,13 @@ let print_specific_operation printreg op ppf arg =
       fprintf ppf "%a *f %a +f %a"
         printreg arg.(0) printreg arg.(1) printreg arg.(2)
   | Imultaddf true ->
-      fprintf ppf "-f (%a *f %a +f %a)"
+      fprintf ppf "-f (%a *f %a) +f %a"
         printreg arg.(0) printreg arg.(1) printreg arg.(2)
   | Imultsubf false ->
       fprintf ppf "%a *f %a -f %a"
         printreg arg.(0) printreg arg.(1) printreg arg.(2)
   | Imultsubf true ->
-      fprintf ppf "-f (%a *f %a -f %a)"
+      fprintf ppf "-f (%a *f %a) -f %a"
         printreg arg.(0) printreg arg.(1) printreg arg.(2)
   | Isqrtf ->
       fprintf ppf "sqrtf %a" printreg arg.(0)

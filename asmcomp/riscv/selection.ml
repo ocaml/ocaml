@@ -69,10 +69,13 @@ method! select_operation op args dbg =
       (Ispecific (Imultaddf false), [arg1; arg2; arg3])
   | (Csubf, [Cop(Cmulf, [arg1; arg2], _); arg3]) ->
       (Ispecific (Imultsubf false), [arg1; arg2; arg3])
-  | (Cnegf, [Cop(Csubf, [Cop(Cmulf, [arg1; arg2], _); arg3], _)]) ->
-      (Ispecific (Imultsubf true), [arg1; arg2; arg3])
-  | (Cnegf, [Cop(Caddf, [Cop(Cmulf, [arg1; arg2], _); arg3], _)]) ->
+  (* The negated forms negate the product: -(a * b) + c and -(a * b) - c *)
+  | (Csubf, [arg3; Cop(Cmulf, [arg1; arg2], _)])
+  | (Caddf, [Cop(Cnegf, [Cop(Cmulf, [arg1; arg2], _)], _); arg3])
+  | (Caddf, [arg3; Cop(Cnegf, [Cop(Cmulf, [arg1; arg2], _)], _)]) ->
       (Ispecific (Imultaddf true), [arg1; arg2; arg3])
+  | (Csubf, [Cop(Cnegf, [Cop(Cmulf, [arg1; arg2], _)], _); arg3]) ->
+      (Ispecific (Imultsubf true), [arg1; arg2; arg3])
   (* Recognize square root *)
   | (Cextcall("sqrt", _, _, _), [arg]) ->
       (Ispecific Isqrtf, [arg])
