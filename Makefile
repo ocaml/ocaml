@@ -2149,8 +2149,16 @@ ocamltest/ocamltest$(EXE) ocamltest/ocamltest.opt$(EXE): \
 
 # For flambda mode, it is necessary for Ocamltest_unix to be compiled with
 # -opaque to prevent errors compiling the other modules of ocamltest.
-ocamltest/ocamltest_unix.%: \
-  OC_COMMON_COMPFLAGS += -opaque
+# Explicit recipes: GNU make 3.81 (macOS default) lacks 'private' and would
+# propagate a target-specific -opaque to prerequisites.
+ocamltest/ocamltest_unix.cmi: ocamltest/ocamltest_unix.mli
+	$(V_OCAMLC)$(CAMLC) $(OC_COMMON_COMPFLAGS) -opaque -I $(@D) $(INCLUDES) -c $<
+
+ocamltest/ocamltest_unix.cmo: ocamltest/ocamltest_unix.ml
+	$(V_OCAMLC)$(CAMLC) $(OC_COMMON_COMPFLAGS) -opaque -I $(@D) $(INCLUDES) -c $<
+
+ocamltest/ocamltest_unix.cmx: ocamltest/ocamltest_unix.ml
+	$(V_OCAMLOPT)$(COMPILE_NATIVE_MODULE) -opaque -c $<
 ifeq "$(build_ocamltest)" "true"
 ocamltest: ocamltest/ocamltest$(EXE) \
   testsuite/lib/lib.cmo testsuite/lib/testing.cma testsuite/tools/expect$(EXE) \
