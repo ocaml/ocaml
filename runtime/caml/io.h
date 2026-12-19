@@ -89,6 +89,8 @@ CAMLextern void caml_putch(struct channel *, int);
 CAMLextern void caml_putword (struct channel *, uint32_t);
 CAMLextern int caml_putblock (struct channel *, const char *, intnat);
 CAMLextern void caml_really_putblock (struct channel *, const char *, intnat);
+CAMLextern caml_result caml_really_putblock_res (struct channel *,
+                                                 const char *, intnat);
 
 CAMLextern unsigned char caml_refill (struct channel *);
 CAMLextern unsigned char caml_getch(struct channel *);
