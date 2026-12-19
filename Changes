@@ -50,6 +50,11 @@ Working version
 - #15501: Add a catch-all for system=linux.
   (Stéphane Glondu)
 
+- #15519: Fix `Array.fill` on arm64 and RISC-V: a domain reading an array
+  filled with a freshly allocated value could see the value's fields before
+  they were initialised.
+  (KC Sivaramakrishnan, review by Edwin Török)
+
 ### Code generation and optimizations:
 
 - #14980: Emit direct assembly for `Atomic.exchange` and
