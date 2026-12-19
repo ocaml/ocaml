@@ -1139,7 +1139,7 @@ AS_CASE([$target],
 # default to gnu11 (C11 + GNU extensions) or gnu17, which is fine.
 AS_CASE([$ocaml_cc_vendor],
   [clang-*],
-    [common_cflags="-O2 -fno-strict-aliasing -fwrapv";
+    [common_cflags="-O0 -fno-strict-aliasing -fwrapv";
     internal_cflags="$cc_warnings -fno-common"],
   [*gcc-[[0123]]-*|*gcc-4-[[0-8]]],
     # No C11 support

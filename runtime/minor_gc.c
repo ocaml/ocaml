@@ -511,7 +511,7 @@ void caml_empty_minor_heap_domain_clear(caml_domain_state* domain)
   clear_table ((struct generic_table *)&minor_tables->ephe_ref);
   clear_table ((struct generic_table *)&minor_tables->custom);
 
-  domain->extra_heap_resources_minor = 0.0;
+  domain->minor_off_heap_size = 0;
 }
 
 /* Try to do a major slice, returns nonzero if there was any work available,
@@ -556,7 +556,7 @@ caml_empty_minor_heap_promote(caml_domain_state* domain,
   st.status = caml_allocation_status();
   st.fast_data = caml_shared_fast_data(domain->shared_heap);
 
-  prev_alloc_words = domain->allocated_words;
+  prev_alloc_words = domain->allocated_words_on_heap;
 
   caml_gc_log ("Minor collection of domain %d starting", domain->id);
   CAML_EV_BEGIN(EV_MINOR);
@@ -706,7 +706,7 @@ caml_empty_minor_heap_promote(caml_domain_state* domain,
                              st.pool_live_blocks,
                              st.pool_live_words,
                              st.pool_frag_words);
-  domain->allocated_words += st.allocated_words;
+  Caml_update_major_alloc_on_heap(domain, st.allocated_words, 0 /*promoted*/);
 
   if (minor_allocated_bytes) {
     CAML_GC_MESSAGE(MINOR,
@@ -730,7 +730,8 @@ caml_empty_minor_heap_promote(caml_domain_state* domain,
   caml_reset_young_limit(domain);
 
   domain->stat_minor_words += Wsize_bsize (minor_allocated_bytes);
-  domain->stat_promoted_words += domain->allocated_words - prev_alloc_words;
+  domain->stat_promoted_words +=
+    domain->allocated_words_on_heap - prev_alloc_words;
 
   /* Must be called during the STW section -- before any mutators
      start running, so before arriving at the barrier. */
@@ -760,9 +761,10 @@ caml_empty_minor_heap_promote(caml_domain_state* domain,
 
   call_timing_hook(&caml_minor_gc_end_hook);
   CAML_EV_COUNTER(EV_C_MINOR_PROMOTED,
-                  Bsize_wsize(domain->allocated_words - prev_alloc_words));
+                  Bsize_wsize(domain->allocated_words_on_heap
+                              - prev_alloc_words));
   CAML_EV_COUNTER(EV_C_MINOR_PROMOTED_WORDS,
-                  domain->allocated_words - prev_alloc_words);
+                  domain->allocated_words_on_heap - prev_alloc_words);
 
   caml_ev_minor_allocated(minor_allocated_bytes);
 
@@ -830,7 +832,7 @@ static void custom_finalize_minor (caml_domain_state * domain)
     value *v = &elt->block;
     if (Is_block(*v) && Is_young(*v)) {
       if (Is_promoted_hd(Hd_val(*v))) { /* value copied to major heap */
-        caml_adjust_gc_speed(elt->mem, elt->max);
+        Caml_update_major_alloc_off_heap(domain, elt->mem, 0);
       } else {
         void (*final_fun)(value) = Custom_ops_val(*v)->finalize;
         if (final_fun != NULL) final_fun(*v);
