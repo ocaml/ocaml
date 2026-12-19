@@ -243,6 +243,12 @@ Working version
   blowups in pathological cases
   (Vincent Laviron, report by Pierre-Marie Pédrot, review by Stefan Muenzel)
 
+- #7826, #15510: Read `let rec` members out of their closure block while the
+  body is translated, instead of rewriting the translated body afterwards,
+  which made the closure conversion quadratic in the nesting depth of function
+  groups.
+  (Yihang Liu)
+
 * #15142, #15165: Fix variance composition when composing a possibly invariant
   type constructor with a possibly injective bivariant type constructor.
   (Demetrios Agourakis, report by Leo White,
