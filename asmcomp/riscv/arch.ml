@@ -25,8 +25,7 @@ let command_line_options = []
 (* Specific operations *)
 
 type specific_operation =
-  | Imultaddf of bool        (* multiply, optionally negate, and add *)
-  | Imultsubf of bool        (* multiply, optionally negate, and subtract *)
+  | Imultaddf of { negate_product : bool; negate_addend : bool }
   | Isqrtf                   (* floating-point square root *)
 
 (* Addressing modes *)
@@ -69,16 +68,16 @@ let print_addressing printreg addr ppf arg =
 
 let print_specific_operation printreg op ppf arg =
   match op with
-  | Imultaddf false ->
+  | Imultaddf { negate_product = false; negate_addend = false } ->
       fprintf ppf "%a *f %a +f %a"
         printreg arg.(0) printreg arg.(1) printreg arg.(2)
-  | Imultaddf true ->
+  | Imultaddf { negate_product = true; negate_addend = false } ->
       fprintf ppf "-f (%a *f %a) +f %a"
         printreg arg.(0) printreg arg.(1) printreg arg.(2)
-  | Imultsubf false ->
+  | Imultaddf { negate_product = false; negate_addend = true } ->
       fprintf ppf "%a *f %a -f %a"
         printreg arg.(0) printreg arg.(1) printreg arg.(2)
-  | Imultsubf true ->
+  | Imultaddf { negate_product = true; negate_addend = true } ->
       fprintf ppf "-f (%a *f %a) -f %a"
         printreg arg.(0) printreg arg.(1) printreg arg.(2)
   | Isqrtf ->
