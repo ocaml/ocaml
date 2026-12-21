@@ -235,7 +235,7 @@ OCaml 5.6.0
 
 ### Code generation and optimizations:
 
-- #14575: Emit direct assembly for `Atomic.fetch_and_add`
+- #14575, #15192: Emit direct assembly for `Atomic.fetch_and_add`
   rather than going through C
   (Zane Hambly, review by Olivier Nicole and KC Sivaramakrishnan)
 
