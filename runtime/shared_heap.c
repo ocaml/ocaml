@@ -1046,6 +1046,77 @@ void caml_verify_heap_from_stw(caml_domain_state *domain) {
   caml_stat_free(st);
 }
 
+#ifdef DEBUG
+/* No block is garbage, and a marked block names no unmarked or garbage
+   major block in the fields that marking scans. */
+static void verify_marked_block(header_t* hp)
+{
+  header_t hd = Hd_hp(hp);
+  tag_t tag = Tag_hd(hd);
+  CAMLassert(!Has_status_hd(hd, caml_global_heap_state.GARBAGE));
+  if (!Has_status_hd(hd, caml_global_heap_state.MARKED)
+      || tag == Cont_tag || !Scannable_tag(tag))
+    return;
+  value b = Val_hp(hp);
+  mlsize_t i = tag == Closure_tag ? Start_env_closinfo(Closinfo_val(b)) : 0;
+  for (; i < Wosize_hd(hd); i++) {
+    value v = Field(b, i);
+    CAMLassert(v != Debug_free_major && v != Debug_uninit_major);
+    if (Is_block(v) && !Is_young(v)) {
+      if (Tag_val(v) == Infix_tag) v -= Infix_offset_val(v);
+      CAMLassert(is_marked(v) || is_not_markable(v));
+    }
+  }
+}
+
+static void verify_marked_pools(pool* p)
+{
+  for (; p; p = p->next) {
+    mlsize_t wh = whsize_sizeclass[p->sz];
+    header_t* end = POOL_END(p);
+    for (header_t* hp = POOL_FIRST_BLOCK(p, p->sz); hp + wh <= end; hp += wh) {
+      if (POOL_BLOCK_FREE_HP(hp))
+        hp += wh * Wosize_hp(hp);
+      else
+        verify_marked_block(hp);
+    }
+  }
+}
+
+static void verify_marked_large(large_alloc* a)
+{
+  for (; a; a = a->next)
+    verify_marked_block((header_t*)((char*)a + LARGE_ALLOC_HEADER_SZ));
+}
+
+/* Called once marking is complete, while every other participant waits at a
+   barrier. */
+void caml_verify_marked_heap_from_stw(int participant_count,
+                                      caml_domain_state** participating)
+{
+  for (int d = 0; d < participant_count; d++) {
+    struct caml_heap_state* h = participating[d]->shared_heap;
+    for (sizeclass i = 0; i < NUM_SIZECLASSES; i++) {
+      verify_marked_pools(h->avail_pools[i]);
+      verify_marked_pools(h->full_pools[i]);
+      verify_marked_pools(h->unswept_avail_pools[i]);
+      verify_marked_pools(h->unswept_full_pools[i]);
+    }
+    verify_marked_large(h->swept_large);
+    verify_marked_large(h->unswept_large);
+  }
+  caml_plat_lock_blocking(&pool_freelist.lock);
+  for (sizeclass i = 0; i < NUM_SIZECLASSES; i++) {
+    verify_marked_pools(atomic_load_relaxed(
+                          &pool_freelist.global_avail_pools[i]));
+    verify_marked_pools(atomic_load_relaxed(
+                          &pool_freelist.global_full_pools[i]));
+  }
+  verify_marked_large(pool_freelist.global_large);
+  caml_plat_unlock(&pool_freelist.lock);
+}
+#endif
+
 /* Compaction starts here. See [caml_compact_heap] for entry. */
 
 struct compact_pool_stat {
