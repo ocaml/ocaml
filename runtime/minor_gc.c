@@ -481,6 +481,7 @@ static mopup_result oldify_mopup (struct oldify_state* st, int do_ephemerons)
             young_start <= v && v < young_end &&   /* on *this* minor heap */
             !Is_promoted_hd(hd = Hd_val(v)) &&     /* not already promoted */
             Tag_hd(hd) != Infix_tag &&             /* not Infix_tag        */
+            Tag_hd(hd) != Forward_tag &&           /* not Forward_tag      */
             atomic_compare_exchange_strong(data, &v, caml_ephe_locked)) {
           /* locked, clean it later */
           re->locked = v;
