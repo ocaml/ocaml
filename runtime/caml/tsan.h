@@ -104,6 +104,8 @@ extern void __tsan_func_exit(void);
 #endif
 
 extern void __tsan_func_entry(void*);
+extern int __tsan_mutex_pre_unlock(void *addr, unsigned flags);
+extern void __tsan_mutex_post_unlock(void *addr, unsigned flags);
 void __tsan_write8(void *location);
 
 CAMLno_tsan Caml_inline void caml_tsan_func_exit(void) {
