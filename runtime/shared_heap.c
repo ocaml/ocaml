@@ -1047,29 +1047,33 @@ void caml_verify_heap_from_stw(caml_domain_state *domain) {
 }
 
 #ifdef DEBUG
-/* No block is garbage, and a marked block names no unmarked or garbage
-   major block in the fields that marking scans. */
-static void verify_marked_block(header_t* hp)
+/* No block is garbage, and no field that marking scans holds a debug fill
+   word. A field naming a young value is remembered and lies in a marked
+   block, and a marked block names no unmarked or garbage major block. */
+static void verify_marked_block(header_t* hp, struct addrmap* remembered)
 {
   header_t hd = Hd_hp(hp);
   tag_t tag = Tag_hd(hd);
   CAMLassert(!Has_status_hd(hd, caml_global_heap_state.GARBAGE));
-  if (!Has_status_hd(hd, caml_global_heap_state.MARKED)
-      || tag == Cont_tag || !Scannable_tag(tag))
-    return;
+  if (tag == Cont_tag || !Scannable_tag(tag)) return;
+  bool marked = Has_status_hd(hd, caml_global_heap_state.MARKED);
   value b = Val_hp(hp);
   mlsize_t i = tag == Closure_tag ? Start_env_closinfo(Closinfo_val(b)) : 0;
   for (; i < Wosize_hd(hd); i++) {
     value v = Field(b, i);
     CAMLassert(v != Debug_free_major && v != Debug_uninit_major);
-    if (Is_block(v) && !Is_young(v)) {
+    if (!Is_block(v)) continue;
+    if (Is_young(v)) {
+      CAMLassert(marked);
+      CAMLassert(caml_addrmap_contains(remembered, (value)&Field(b, i)));
+    } else if (marked) {
       if (Tag_val(v) == Infix_tag) v -= Infix_offset_val(v);
       CAMLassert(is_marked(v) || is_not_markable(v));
     }
   }
 }
 
-static void verify_marked_pools(pool* p)
+static void verify_marked_pools(pool* p, struct addrmap* remembered)
 {
   for (; p; p = p->next) {
     mlsize_t wh = whsize_sizeclass[p->sz];
@@ -1078,15 +1082,16 @@ static void verify_marked_pools(pool* p)
       if (POOL_BLOCK_FREE_HP(hp))
         hp += wh * Wosize_hp(hp);
       else
-        verify_marked_block(hp);
+        verify_marked_block(hp, remembered);
     }
   }
 }
 
-static void verify_marked_large(large_alloc* a)
+static void verify_marked_large(large_alloc* a, struct addrmap* remembered)
 {
   for (; a; a = a->next)
-    verify_marked_block((header_t*)((char*)a + LARGE_ALLOC_HEADER_SZ));
+    verify_marked_block((header_t*)((char*)a + LARGE_ALLOC_HEADER_SZ),
+                        remembered);
 }
 
 /* Called once marking is complete, while every other participant waits at a
@@ -1094,26 +1099,33 @@ static void verify_marked_large(large_alloc* a)
 void caml_verify_marked_heap_from_stw(int participant_count,
                                       caml_domain_state** participating)
 {
+  struct addrmap remembered = ADDRMAP_INIT;
+  for (int d = 0; d < participant_count; d++) {
+    struct caml_ref_table* t = &participating[d]->minor_tables->major_ref;
+    for (value** r = t->base; r < t->ptr; r++)
+      *caml_addrmap_insert_pos(&remembered, (value)*r) = Val_true;
+  }
   for (int d = 0; d < participant_count; d++) {
     struct caml_heap_state* h = participating[d]->shared_heap;
     for (sizeclass i = 0; i < NUM_SIZECLASSES; i++) {
-      verify_marked_pools(h->avail_pools[i]);
-      verify_marked_pools(h->full_pools[i]);
-      verify_marked_pools(h->unswept_avail_pools[i]);
-      verify_marked_pools(h->unswept_full_pools[i]);
+      verify_marked_pools(h->avail_pools[i], &remembered);
+      verify_marked_pools(h->full_pools[i], &remembered);
+      verify_marked_pools(h->unswept_avail_pools[i], &remembered);
+      verify_marked_pools(h->unswept_full_pools[i], &remembered);
     }
-    verify_marked_large(h->swept_large);
-    verify_marked_large(h->unswept_large);
+    verify_marked_large(h->swept_large, &remembered);
+    verify_marked_large(h->unswept_large, &remembered);
   }
   caml_plat_lock_blocking(&pool_freelist.lock);
   for (sizeclass i = 0; i < NUM_SIZECLASSES; i++) {
     verify_marked_pools(atomic_load_relaxed(
-                          &pool_freelist.global_avail_pools[i]));
+                          &pool_freelist.global_avail_pools[i]), &remembered);
     verify_marked_pools(atomic_load_relaxed(
-                          &pool_freelist.global_full_pools[i]));
+                          &pool_freelist.global_full_pools[i]), &remembered);
   }
-  verify_marked_large(pool_freelist.global_large);
+  verify_marked_large(pool_freelist.global_large, &remembered);
   caml_plat_unlock(&pool_freelist.lock);
+  caml_addrmap_clear(&remembered);
 }
 #endif
 
