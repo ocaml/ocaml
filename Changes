@@ -7,7 +7,7 @@ Working version
 
 ### Runtime system:
 
-- #NNNNN: The debug runtime checks invariants of the major GC at each phase
+- #15529: The debug runtime checks invariants of the major GC at each phase
   change, and walks the major heap once marking is complete. This makes the
   debug runtime slower on programs with a large heap.
   (KC Sivaramakrishnan)
