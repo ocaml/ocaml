@@ -26,20 +26,6 @@ MAKE_WARN="$MAKE --warn-undefined-variables"
 
 export PATH=$PREFIX/bin:$PATH
 
-call-configure () {
-  local failed
-  ./configure "$@" || failed=$?
-  if ((failed)); then
-    # Output seems to be a little unpredictable in GitHub Actions: ensure that
-    # the fold is definitely on a new line
-    echo
-    echo "::group::config.log content ($(wc -l config.log) lines)"
-    cat config.log
-    echo '::endgroup::'
-    exit $failed
-  fi
-}
-
 Configure () {
   mkdir -p $PREFIX
   cat<<EOF
@@ -56,12 +42,13 @@ EOF
   # arguments requiring spaces from the workflows.
   # $CONFIG_ARG also appears last to allow settings specified here to be
   # overridden by the workflows.
-  call-configure --prefix="$PREFIX" \
-                 --docdir="$PREFIX/doc/ocaml" \
-                 --enable-flambda-invariants \
-                 --enable-ocamltest \
-                 --enable-native-toplevel \
-                 -C $CONFIG_ARG
+  tools/ci/run-configure.sh \
+    --prefix="$PREFIX" \
+    --docdir="$PREFIX/doc/ocaml" \
+    --enable-flambda-invariants \
+    --enable-ocamltest \
+    --enable-native-toplevel \
+    -C $CONFIG_ARG
 }
 
 Build () {
@@ -271,7 +258,7 @@ This test checks the global structure of the reference manual
 --------------------------------------------------------------------------
 EOF
   # we need some of the configuration data provided by configure
-  call-configure
+  tools/ci/run-configure.sh
   $MAKE check-stdlib check-case-collision -C manual/tests
 
 }
@@ -300,9 +287,10 @@ BasicCompiler () {
   local failed
   trap ReportBuildStatus ERR
 
-  call-configure --disable-debug-runtime \
-                 --disable-instrumented-runtime \
-                 --enable-ocamltest \
+  tools/ci/run-configure.sh \
+    --disable-debug-runtime \
+    --disable-instrumented-runtime \
+    --enable-ocamltest \
 
   # Need a runtime
   make -j coldstart || failed=$?
@@ -321,23 +309,16 @@ BasicCompiler () {
 }
 
 CreateSwitch () {
-  # This can be switched to use the Ubuntu package when Ubuntu 26.04 is deployed
-  # (opam 2.1.5 in Ubuntu 24.04 is too old)
-  OPAM_SHA256='30da8eb20c8f4cfd3818db867d85f26df1ca5ca27cb25910c0235c5a02e12d3b'
-  curl -fsSL --retry 5 --retry-delay 2 --retry-all-errors -o opam \
- 'https://github.com/ocaml/opam/releases/download/2.4.1/opam-2.4.1-x86_64-linux'
-  echo "$OPAM_SHA256  opam" | sha256sum --check --status
-  chmod +x opam
-  ./opam init --cli=2.4 --bare --disable-sandboxing --yes --auto-setup
+  opam init --cli=2.4 --bare --disable-sandboxing --yes --auto-setup
   # This is intentionally done before the switch is created - if the install
   # target creates _opam then the switch creation will fail.
   $MAKE INSTALL_MODE=opam OPAM_PACKAGE_NAME=ocaml-variants install
   # These commands intentionally run using opam's "default" CLI
-  ./opam switch create ~/local --empty
-  ./opam switch --switch ~/local set-invariant --no-action ocaml-option-flambda
-  ./opam pin add --switch ~/local --no-action --kind=path ocaml-variants .
-  ./opam install --switch ~/local --yes --assume-built ocaml-variants
-  ./opam exec --switch ~/local -- ocamlopt -v
+  opam switch create ~/local --empty
+  opam switch --switch ~/local set-invariant --no-action ocaml-option-flambda
+  opam pin add --switch ~/local --no-action --kind=path ocaml-variants .
+  opam install --switch ~/local --yes --assume-built ocaml-variants
+  opam exec --switch ~/local -- ocamlopt -v
 }
 
 case $1 in

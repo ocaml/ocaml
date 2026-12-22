@@ -116,9 +116,12 @@ let scramble_array a =
 
 (* Main synchronization function *)
 
-let gensym = let count = ref 0 in fun () -> incr count; !count
+(* Ids are only compared within one [sync] or [poll], so each call has its
+   own counter. *)
+let make_gensym () = let count = ref 0 in fun () -> incr count; !count
 
 let rec flatten_event
+      (gensym : unit -> int)
       (abort_list : int list)
       (accu : ('a behavior * int list) list)
       (accu_abort : (int * (unit -> unit)) list)
@@ -127,19 +130,19 @@ let rec flatten_event
      Communication bev -> ((bev,abort_list) :: accu) , accu_abort
   | WrapAbort (ev,fn) ->
       let id = gensym () in
-      flatten_event (id :: abort_list) accu ((id,fn)::accu_abort) ev
+      flatten_event gensym (id :: abort_list) accu ((id,fn)::accu_abort) ev
   | Choose evl ->
       let rec flatten_list accu' accu_abort'= function
          ev :: l ->
            let (accu'',accu_abort'') =
-             flatten_event abort_list accu' accu_abort' ev in
+             flatten_event gensym abort_list accu' accu_abort' ev in
            flatten_list accu'' accu_abort'' l
        | [] -> (accu',accu_abort') in
       flatten_list accu accu_abort evl
-  | Guard fn -> flatten_event abort_list accu accu_abort (fn ())
+  | Guard fn -> flatten_event gensym abort_list accu accu_abort (fn ())
 
 let sync ev =
-  let (evl,abort_env) = flatten_event [] [] [] ev in
+  let (evl,abort_env) = flatten_event (make_gensym ()) [] [] [] ev in
   basic_sync abort_env (scramble_array(Array.of_list evl))
 
 (* Event polling -- like sync, but non-blocking *)
@@ -173,7 +176,7 @@ let basic_poll abort_env genev =
   end
 
 let poll ev =
-  let (evl,abort_env) = flatten_event [] [] [] ev in
+  let (evl,abort_env) = flatten_event (make_gensym ()) [] [] [] ev in
   basic_poll abort_env (scramble_array(Array.of_list evl))
 
 (* Remove all communication opportunities already synchronized *)

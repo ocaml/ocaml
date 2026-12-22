@@ -26,6 +26,7 @@
 #include "caml/platform.h"
 
 #include <fcntl.h>
+#include <stdalign.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -165,7 +166,7 @@ cursor_map_ring_file(struct caml_runtime_events_cursor *cursor,
 
   HANDLE ring_handle = CreateFileMapping(ring_file_handle, NULL,
                                          PAGE_READWRITE, 0, 0, NULL);
-  if (ring_handle == INVALID_HANDLE_VALUE) {
+  if (ring_handle == NULL) {
     ret = E_MAP_FAILURE;
     goto fail_create_mapping;
   }
@@ -411,13 +412,16 @@ void caml_runtime_events_free_cursor(struct caml_runtime_events_cursor *cursor){
 }
 
 static char* get_map_offset(struct caml_runtime_events_cursor *cursor,
-                            uint64_t offset, int domain_num, uint64_t len)
+                            uint64_t offset, int domain_num, uint64_t len,
+                            uint64_t align)
 {
   uint64_t limit = cursor->ring_file_size_bytes;
   if (offset >= limit)
     return NULL;
   offset += domain_num * len;
   if (offset >= limit || len > limit - offset)
+    return NULL;
+  if (offset % align)
     return NULL;
   return (char*)cursor->map + offset;
 }
@@ -426,7 +430,7 @@ runtime_events_error
 caml_runtime_events_read_poll(struct caml_runtime_events_cursor *cursor,
                          void *callback_data, uintnat max_events,
                          uintnat *events_consumed) {
-  int consumed = 0;
+  uintnat consumed = 0;
   int start_domain = cursor->next_read_domain;
   uint64_t ring_head, ring_tail;
   int early_exit = 0;
@@ -458,7 +462,10 @@ caml_runtime_events_read_poll(struct caml_runtime_events_cursor *cursor,
      This is necessary because in the case where the consumer can't keep up
      with message production (i.e max_events is hit each time) it ensures that
      messages are read from all domains, rather than just the first. */
-  for (int i = 0; i < cursor->metadata.max_domains && !early_exit; i++) {
+  for (int i = 0;
+       i < cursor->metadata.max_domains && !early_exit &&
+       (max_events == 0 || consumed < max_events);
+       i++) {
     int domain_num = (start_domain + i) % cursor->metadata.max_domains;
     uint64_t offset =
           cursor->metadata.headers_offset +
@@ -474,12 +481,15 @@ caml_runtime_events_read_poll(struct caml_runtime_events_cursor *cursor,
         (struct runtime_events_buffer_header *)(
           get_map_offset(cursor, cursor->metadata.headers_offset,
                          domain_num,
-                         cursor->metadata.ring_header_size_bytes)
+                         cursor->metadata.ring_header_size_bytes,
+                         alignof(struct runtime_events_buffer_header)
+                         )
         );
 
     uint64_t *ring_ptr =
       (uint64_t*)get_map_offset(cursor, cursor->metadata.data_offset,
-                                domain_num, cursor->metadata.ring_size_bytes);
+                                domain_num, cursor->metadata.ring_size_bytes,
+                                alignof(uint64_t));
     if (!runtime_events_buffer_header || !ring_ptr) {
         atomic_store(&cursor->cursor_in_poll, 0);
         return E_CORRUPT_STREAM;
@@ -723,7 +733,8 @@ caml_runtime_events_read_poll(struct caml_runtime_events_cursor *cursor,
 
 
 
-      if (RUNTIME_EVENTS_ITEM_TYPE(header) != EV_INTERNAL) {
+      if (!RUNTIME_EVENTS_ITEM_IS_RUNTIME(header)
+          || RUNTIME_EVENTS_ITEM_TYPE(header) != EV_INTERNAL) {
         consumed++;
       }
 
@@ -1415,7 +1426,6 @@ CAMLprim value caml_ml_runtime_events_read_poll(value wrapper,
   wrapped_cursor = Field(wrapper, 0);
 
   uintnat events_consumed = 0;
-  int max_events = Is_some(max_events_val) ? Some_val(max_events_val) : 0;
   struct caml_runtime_events_cursor *cursor = Cursor_val(wrapped_cursor);
   runtime_events_error res;
 
@@ -1431,6 +1441,17 @@ CAMLprim value caml_ml_runtime_events_read_poll(value wrapper,
     caml_failwith("Runtime_events: cursor is not open");
   }
 
+  intnat max_events;
+  if (Is_some(max_events_val)) {
+    max_events = Long_val(Some_val(max_events_val));
+    if (max_events < 0)
+      caml_invalid_argument("Runtime_events.read_poll: negative max_option");
+    if (!max_events)
+      CAMLreturn(Val_int(0));
+  } else {
+    /* None = unlimited */
+    max_events = 0;
+  }
   res = caml_runtime_events_read_poll
                         (cursor, &holder, max_events, &events_consumed);
 

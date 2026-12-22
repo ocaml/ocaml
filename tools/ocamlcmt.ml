@@ -174,8 +174,6 @@ let record_cmt_info cmt =
     None -> () | Some file -> record_info "source" file)
 
 let main () =
-  Clflags.annotations := true;
-
   Arg.parse_expand arg_list  (fun filename ->
     if
       Filename.check_suffix filename ".cmt" ||

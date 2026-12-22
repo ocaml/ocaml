@@ -67,7 +67,8 @@
     gsub(/[ \t\r]+$/, "")
 
     # Fix indentation: Xcode 27 on macOS adds two extra spaces here
-    gsub(/^      frame #/, "    frame #");
+    # and Xcode 27.2 adds two more...
+    gsub(/^     *frame #/, "    frame #");
 
 
     if ($0 != "") {

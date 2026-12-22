@@ -59,7 +59,9 @@ test-in-prefix: $(DRIVER) ../tools/main_in_c.$(O) ../tools/poisonedruntime$(EXE)
 	@$(MKDIR) poisoned-runtime
 	@cd poisoned-runtime \
 	  && $(LN_S) ../../tools/poisonedruntime$(EXE) $(RUNTIME_NAME)
-	@$< $(DRIVER_ARGS)
+# Some of the tested programs are expected to abort: disable core dumps so
+# that they do not leave core files behind
+	@ulimit -c 0; $< $(DRIVER_ARGS)
 	@rm -rf poisoned-runtime
 	@rm -f test-ocamlrun*
 

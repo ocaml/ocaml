@@ -50,11 +50,10 @@ let annotations = ref ([] : annotation list)
 let phrases = ref ([] : Location.t list)
 
 let record ti =
-  if !Clflags.annotations && not (get_location ti).Location.loc_ghost then
+  if not (get_location ti).Location.loc_ghost then
     annotations := ti :: !annotations
 
-let record_phrase loc =
-  if !Clflags.annotations then phrases := loc :: !phrases
+let record_phrase loc = phrases := loc :: !phrases
 
 (* comparison order:
    the intervals are sorted by order of increasing upper bound
@@ -181,17 +180,13 @@ let get_info () =
   info
 
 let dump filename =
-  if !Clflags.annotations then begin
-    let do_dump _temp_filename pp =
-      let info = get_info () in
-      sort_filter_phrases ();
-      ignore (List.fold_left (print_info pp) Location.none info) in
-    begin match filename with
-    | None -> do_dump "" stdout
-    | Some filename ->
-        Misc.output_to_file_via_temporary ~mode:[Open_text] filename do_dump
-    end;
-    phrases := [];
-  end else begin
-    annotations := [];
-  end
+  let info = get_info () in
+  sort_filter_phrases ();
+  let do_dump _temp_filename pp =
+    ignore (List.fold_left (print_info pp) Location.none info) in
+  begin match filename with
+  | None -> do_dump "" stdout
+  | Some filename ->
+      Misc.output_to_file_via_temporary ~mode:[Open_text] filename do_dump
+  end;
+  phrases := []

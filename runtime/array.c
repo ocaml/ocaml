@@ -280,7 +280,7 @@ CAMLprim value caml_array_create_float(value len)
   return caml_floatarray_create (len);
 #else
   /* A signaling NaN, statically allocated */
-  static const uintnat some_float_contents[] = {
+  CAMLalign(sizeof(value)) static const uintnat some_float_contents[] = {
     Caml_out_of_heap_header(Double_wosize, Double_tag),
 #if defined(ARCH_SIXTYFOUR)
     0x7FF0000000000001
@@ -759,6 +759,12 @@ CAMLprim value caml_uniform_array_fill(
   /* This duplicates the logic of caml_modify.  Please refer to the
      implementation of that function for a description of GC
      invariants we need to enforce.*/
+
+  /* Every store publishes the same [val], initialised before the loop, so
+     one fence gives the acquire and release of caml_modify (Notes [MM] and
+     [MMPS] in memory.c), even into a young array that other domains read. */
+  if (!caml_domain_alone())
+    atomic_thread_fence(memory_order_acq_rel);
   fp = &Field(array, ofs);
   if (Is_young(array)) {
     for (; len > 0; len--, fp++) *fp = val;

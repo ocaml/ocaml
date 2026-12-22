@@ -42,7 +42,7 @@ static value alloc_group_entry(const struct group *entry)
 }
 
 /* Arbitrary limit to prevent allocating too much memory */
-#define CAML_GETGR_R_SIZE_MAX (1024 * 64)
+#define CAML_GETGR_R_SIZE_MAX (1024 * 1024)
 
 CAMLprim value caml_unix_getgrnam(value name)
 {
@@ -71,9 +71,11 @@ CAMLprim value caml_unix_getgrnam(value name)
   }
   if (entry == NULL) {
     caml_stat_free(buffer);
-    if (e != 0)
-      caml_unix_error(e, "getgrnam", Nothing);
-    caml_raise_not_found();
+    /* glibc can return ENOENT when a group lookup reaches an
+       unavailable NSS service, such as sss without sssd running. */
+    if (e == 0 || e == ENOENT)
+      caml_raise_not_found();
+    caml_unix_error(e, "getgrnam", Nothing);
   }
   res = alloc_group_entry(entry);
   caml_stat_free(buffer);
@@ -118,9 +120,11 @@ CAMLprim value caml_unix_getgrgid(value gid)
   }
   if (entry == NULL) {
     caml_stat_free(buffer);
-    if (e != 0)
-      caml_unix_error(e, "getgrgid", Nothing);
-    caml_raise_not_found();
+    /* glibc can return ENOENT when a group lookup reaches an
+       unavailable NSS service, such as sss without sssd running. */
+    if (e == 0 || e == ENOENT)
+      caml_raise_not_found();
+    caml_unix_error(e, "getgrgid", Nothing);
   }
   res = alloc_group_entry(entry);
   caml_stat_free(buffer);

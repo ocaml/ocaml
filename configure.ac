@@ -1790,6 +1790,8 @@ AS_CASE([$target],
     [has_native_backend=yes; arch=amd64; system=cygwin],
   [riscv64-*-linux*],
     [has_native_backend=yes; arch=riscv; model=riscv64; system=linux],
+  [*-*-linux*],
+    [system=linux],
   [x86_64-*-gnu*],
     [has_native_backend=yes; arch=amd64; system=gnu],
   [aarch64-*-none|arm64-*-none|aarch64-*-elf*|arm64-*-elf*],
@@ -3034,7 +3036,9 @@ AS_IF([$build_ocamltest],
   AC_CHECK_PROGS([DIFF], [patdiff diff], [false])
   AS_IF([test x"$DIFF" = "xfalse"],
     [AC_MSG_ERROR([ocamltest requires a diff tool])])
-  AS_CASE([$DIFF], [diff], [flags_to_test='--strip-trailing-cr -u'])
+  AS_CASE([$DIFF],
+    [diff|*/diff], [flags_to_test='--strip-trailing-cr -u'],
+    [patdiff|*/patdiff], [flags_to_test='-keep-whitespace'])
   AC_CACHE_CHECK([for extra $DIFF flags],
     [ocaml_cv_prog_diff_flags],
     [flags=""

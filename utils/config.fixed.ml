@@ -88,4 +88,4 @@ let ar_supports_response_files = true
 let shebangscripts = false
 let suffixing = false
 let launch_method = "sh"
-let search_method = "always"
+let search_method = "enable"
