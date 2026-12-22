@@ -64,16 +64,9 @@ let win64 = Arch.win64
      xmm0 - xmm3: C function arguments
      rbx, rbp, rsi, rdi r12-r15 are preserved by C
      xmm6-xmm15 are preserved by C
-   Note (PR#5707, GPR#1304): PLT stubs (used for dynamic resolution of symbols
-     on Unix-like platforms) may clobber any register except those used for:
-       1. C parameter passing;
-       2. C return values;
-       3. C callee-saved registers.
-     This translates to the set { r10, r11 }.  These registers hence cannot
-     be used for OCaml parameter passing and must also be marked as
-     destroyed across [Ialloc] and [Ipoll] (otherwise a call to
-     caml_call_gc@PLT might clobber these two registers before the assembly
-     stub saves them into the GC regs block).
+   Note: r10 and r11 are not used for OCaml parameter passing: function
+     prologues use them as scratch (the stack check, and
+     caml_assert_stack_invariants with the debug runtime).
 *)
 
 let int_reg_name =
@@ -139,12 +132,8 @@ let r11 = phys_reg 11
 let rbp = phys_reg 12
 let rxmm15 = phys_reg 115
 
-let destroyed_by_plt_stub =
-  if not X86_proc.use_plt then [| |] else [| r10; r11 |]
-
-let num_destroyed_by_plt_stub = Array.length destroyed_by_plt_stub
-
-let destroyed_by_plt_stub_set = Reg.set_of_array destroyed_by_plt_stub
+(* Used as scratch by function prologues, so they cannot hold parameters *)
+let prologue_scratch_regs = [| r10; r11 |]
 
 let stack_slot slot ty =
   Reg.at_location ty (Stack slot)
@@ -165,12 +154,12 @@ let calling_conventions first_int last_int first_float last_float
     | Val | Int | Addr as ty ->
         if !int <= last_int then begin
           loc.(i) <- phys_reg !int;
+          assert (not (Array.memq loc.(i) prologue_scratch_regs));
           incr int
         end else begin
           loc.(i) <- stack_slot (make_stack !ofs) ty;
           ofs := !ofs + size_int
-        end;
-        assert (not (Reg.Set.mem loc.(i) destroyed_by_plt_stub_set))
+        end
     | Float ->
         if !float <= last_float then begin
           loc.(i) <- phys_reg !float;
@@ -298,10 +287,9 @@ let destroyed_at_c_call =
        100;101;102;103;104;105;106;107;
        108;109;110;111;112;113;114;115])
 
-(* caml_call_gc and caml_alloc{1,2,3,N} preserve every allocatable register.
-   Where [X86_proc.use_plt] holds, r10 and r11 are counted as destroyed, as
-   for a PLT stub (see the note above). *)
-let destroyed_at_alloc_or_poll = destroyed_by_plt_stub
+(* caml_call_gc and caml_alloc{1,2,3,N} preserve every allocatable register,
+   and OCaml code calls them through the GOT or directly. *)
+let destroyed_at_alloc_or_poll = [| |]
 
 let destroyed_at_oper = function
     Iop(Icall_ind | Icall_imm _) ->
@@ -350,8 +338,6 @@ let max_register_pressure =
       else consumes ~int:9 ~float:16
   | Iintop(Idiv | Imod) | Iintop_imm((Idiv | Imod), _) ->
       consumes ~int:2 ~float:0
-  | Ialloc _ | Ipoll _ ->
-      consumes ~int:num_destroyed_by_plt_stub ~float:0
   | Iintop(Icomp _) | Iintop_imm((Icomp _), _) ->
       consumes ~int:1 ~float:0
   | Istore(Single, _, _) ->
