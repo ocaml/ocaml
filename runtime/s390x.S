@@ -177,6 +177,11 @@ caml_system__code_begin:
         larl    dst, G(label)
 #endif
 
+/* Tail call from an OCaml stack, through the GOT */
+#define GOT_TAILCALL(r) \
+        lgrl    TMP, GREL(r); \
+        br      TMP
+
 /******************************************************************************/
 /* Stack switching operations */
 /******************************************************************************/
@@ -322,7 +327,7 @@ LBL(120):
         RESTORE_ALL_REGS
         LEAVE_FUNCTION
         LEA_VAR(caml_exn_Stack_overflow, %r2)
-        brcl    15, GCALL(caml_raise_exn)
+        brcl    15, LBL(caml_raise_exn)
 CFI_ENDPROC
 ENDFUNCTION(G(caml_call_realloc_stack))
 
@@ -749,14 +754,14 @@ LBL(do_perform):
         stg     %r5, 0(%r3) /* Update continuation with new cont_tail */
         stg     %r6, Handler_parent(%r9) /* Connect cont_tail to cont_head */
         lg      %r4, Handler_effect(%r9) /* %r4 := effect handler (closure) */
-        brcl    15, GCALL(caml_apply2)
+        GOT_TAILCALL(caml_apply2)
 LBL(112):
     /* No parent stack. Switch back to original performer before raising
        Effect.Unhandled. */
         SWITCH_OCAML_STACKS(%r4, %r6)
     /* No parent stack. Raise Unhandled. */
         LEA_VAR(caml_raise_unhandled_effect, ADDITIONAL_ARG)
-        brcl    15, GCALL(caml_c_call)
+        GOT_TAILCALL(caml_c_call)
 CFI_ENDPROC
 ENDFUNCTION(G(caml_perform))
 
@@ -798,7 +803,7 @@ CFI_STARTPROC
         br      %r6
 LBL(caml_resume_1):
         LEA_VAR(caml_raise_continuation_already_resumed, ADDITIONAL_ARG)
-        brcl    15, GCALL(caml_c_call)
+        GOT_TAILCALL(caml_c_call)
 CFI_ENDPROC
 ENDFUNCTION(G(caml_resume))
 
