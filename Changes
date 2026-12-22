@@ -178,6 +178,11 @@ Working version
 
 ### Bug fixes:
 
+- #15531, #12328: Fix crashes and wrong results in native code that is
+  lazily bound, for instance in a shared library. The dynamic linker's
+  resolver no longer runs on an OCaml stack.
+  (KC Sivaramakrishnan)
+
 - #15377, #15475: Domain.at_exit could lose callbacks registered
   concurrently by systhreads of the same domain.
   (Kausik Muthukumar, report and review by KC Sivaramakrishnan)
