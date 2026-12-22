@@ -21,6 +21,10 @@
 #include "caml/m.h"
 #include "caml/asm.h"
 
+/* GJMP is for tail calls made on an OCaml stack. Outside Windows they load
+   their target from the GOT, so that no lazy binding stub runs the dynamic
+   linker's resolver on that stack. */
+
 #if defined(SYS_macosx)
 
 #define CAMLSEP(x,y) caml_##x##$##y
@@ -28,6 +32,7 @@
 #define G(r) _##r
 #define GREL(r) _##r@GOTPCREL
 #define GCALL(r) _##r
+#define GJMP(r) *_##r@GOTPCREL(%rip)
 #define TEXT_SECTION(name) .text
 #define FUNCTION_ALIGN 2
 #define EIGHT_ALIGN 3
@@ -44,6 +49,7 @@ G(name):
 #define G(r) r
 #undef  GREL
 #define GCALL(r) r
+#define GJMP(r) r
 #define TEXT_SECTION(name)
 #define FUNCTION_ALIGN 4
 #define EIGHT_ALIGN 8
@@ -61,6 +67,7 @@ G(name):
 #define G(r) r
 #define GREL(r) r@GOTPCREL
 #define GCALL(r) r@PLT
+#define GJMP(r) *r@GOTPCREL(%rip)
 #if defined(FUNCTION_SECTIONS)
 #define TEXT_SECTION(name) .section .text.caml.##name,"ax",%progbits
 #else
@@ -619,7 +626,7 @@ CFI_STARTPROC
 1:      RESTORE_ALL_REGS
         LEA_VAR(caml_exn_Stack_overflow, %rax)
         add     $16, %rsp /* pop argument, retaddr */
-        jmp     GCALL(caml_raise_exn)
+        jmp     GJMP(caml_raise_exn)
 CFI_ENDPROC
 END_FUNCTION(caml_call_realloc_stack)
 
@@ -1176,7 +1183,7 @@ LBL(do_perform):
         movq    %rdi, 0(%rbx) /* Update continuation with the new cont_tail */
         movq    %rdx, Handler_parent(%r11) /* Connect cont_tail to cont_head */
         movq    Handler_effect(%r11), %rdi /* %rdi := effect handler */
-        jmp     GCALL(caml_apply2)
+        jmp     GJMP(caml_apply2)
 LBL(112):
     /* No parent stack. Switch back to original performer before raising
        Effect.Unhandled. */
