@@ -339,6 +339,11 @@ Working version
   (Edwin Török, report by Sam Moelius, suggestions by Tim McGilchrist,
    review by Nick Barnes, Tim McGilchrist, and Benjamin Canou)
 
+- #15502: check the size of the flat float array allocated by
+  `caml_array_of_uniform_array`, and reject sizes above `Max_wosize`
+  with `Invalid_argument "Array.make"`.
+  (Namraa310806)
+
 OCaml 5.6.0
 -----------
 

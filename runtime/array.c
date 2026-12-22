@@ -318,6 +318,8 @@ CAMLprim value caml_array_of_uniform_array(value init)
       CAMLreturn (init);
     } else {
       wsize = size * Double_wosize;
+      if (wsize > Max_wosize)
+        caml_invalid_argument("Array.make");
       if (wsize <= Max_young_wosize) {
         res = caml_alloc_small(wsize, Double_array_tag);
       } else {
