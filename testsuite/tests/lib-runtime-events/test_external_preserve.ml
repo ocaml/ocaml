@@ -2,6 +2,7 @@
  include runtime_events;
  include unix;
  set OCAML_RUNTIME_EVENTS_PRESERVE = "1";
+ set OCAML_RUNTIME_EVENTS_START = "1";
  hasunix;
  not target-windows;
  {
@@ -18,9 +19,8 @@
     let parent_cwd = Sys.getcwd () in
     let child_pid = Unix.fork () in
     if child_pid == 0 then begin
-      (* we are in the child, so start Runtime_events *)
-      Runtime_events.start ();
-      (* this creates a ring buffer. Now exit. *)
+      (* we are in the child, for which the runtime created a ring buffer when
+         forking. Now exit. *)
     end else begin
       (* now wait for our child to finish *)
       Unix.wait () |> ignore;

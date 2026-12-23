@@ -94,11 +94,12 @@ one producer at a time but can be read simultaneously by multiple consumers
 without coordination from the producer. There is a unique ring buffer for every
 running domain and, on domain termination, ring buffers may be reused for newly
 spawned domains. Ring buffers are only allocated (including for the main
-domain) when runtime events are enabled. The ring buffers themselves are stored
-in a memory-mapped file with the processes identifier as the name and the
-extension ".events", this enables them to be read from outside the main OCaml
-process. See \moduleref{libref}{Runtime_events}{\texttt{Runtime_events}} for
-more information.
+domain) when runtime events are enabled. If OCAML_RUNTIME_EVENTS_START is set,
+the ring buffers themselves are stored in a memory-mapped file with the
+processes identifier as the name and the extension ".events", this enables
+them to be read from outside the main OCaml process. See
+\moduleref{libref}{Runtime_events}{\texttt{Runtime_events}} for more
+information.
 
 \subsubsection{s:runtime-tracing-apis}{Consumption APIs}
 
@@ -207,11 +208,15 @@ events. Runtime events can be controlled via the environment variable
 tracing system to be started at program initialization.
 
 We could remove "Runtime_events.start ();" from the previous example and,
-instead, call the program as below to produce the same result:
+instead, call the program as below to produce the same output:
 
 \begin{verbatim}
 OCAML_RUNTIME_EVENTS_START=1 ./example
 \end{verbatim}
+
+When "OCAML_RUNTIME_EVENTS_START" is set, the ring buffers are stored in a
+".events" file that other processes can read. With "Runtime_events.start ()"
+alone they are kept in memory and can only be read by the program itself.
 
 \subsubsection{s:runtime-tracing-environment-variables}{Environment variables}
 
@@ -230,6 +235,10 @@ event tracing system. The following environment variables are available:
   If not set, the ".events" files of the OCaml program will be deleted
   at program termination.
 \end{itemize}
+
+OCAML_RUNTIME_EVENTS_DIR and OCAML_RUNTIME_EVENTS_PRESERVE only have an effect
+when OCAML_RUNTIME_EVENTS_START is set, because no ".events" file is created
+otherwise.
 
 The size of the runtime events ring buffers can be configured via OCAMLRUNPARAM,
 see section \ref{s:ocamlrun-options} for more information.
@@ -431,7 +440,9 @@ let () =
 On the consumer side, one can use the provided event tag and type to match on
 the relevant events. For the sake of completeness, we assume that the consumer
 is a different program, and repeat the definition of the new tag constructors,
-as well as the registering of the custom events.
+as well as the registering of the custom events. For this, the program above
+must be run with "OCAML_RUNTIME_EVENTS_START" set. The consumer takes the
+directory of the ".events" file and the pid of that program as arguments.
 
 \begin{verbatim}
 type Runtime_events.User.tag += CustomSpan | CustomInt
@@ -459,7 +470,9 @@ let int_event_handler domain_index ts event value =
 
 let () =
     let open Runtime_events in
-    let cursor = create_cursor None in
+    let dir = Sys.argv.(1) in
+    let pid = int_of_string Sys.argv.(2) in
+    let cursor = create_cursor (Some (dir, pid)) in
     let callbacks =
         Callbacks.create ()
         |> Callbacks.add_user_event Type.span span_event_handler

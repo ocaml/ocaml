@@ -2,6 +2,7 @@
  include runtime_events;
  include unix;
  set OCAML_RUNTIME_EVENTS_PRESERVE = "1";
+ set OCAML_RUNTIME_EVENTS_START = "1";
  hasunix;
  not target-windows;
  {
@@ -21,7 +22,6 @@ let custom_unit_type =
   Type.register ~encode:(fun buf () -> 0) ~decode:(fun buf sz -> ())
 
 let () =
-  start ();
   let parent_cwd = Sys.getcwd () in
   let child_pid = Unix.fork () in
   (* child generates events*)
