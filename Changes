@@ -1038,6 +1038,11 @@ OCaml 5.6.0
 - #15499: Fix spurious entries for exception handlers in bytecode callstacks.
   (Michael Bacarella, review by Nicolás Ojeda Bär)
 
+- #15505, #15524: POWER, fix assembler errors for memory accesses at
+  constant offsets that do not fit in 32 bits.
+  (Tim McGilchrist, report by Antonin Décimo, review by Stefan Muenzel)
+
+
 OCaml 5.5.1
 -----------
 

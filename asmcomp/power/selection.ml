@@ -87,15 +87,20 @@ method! effects_of e =
   | e -> super#effects_of e
 
 method select_addressing _chunk exp =
+  (* Offsets that are not 16-bit immediates are built with an addis/ori or
+     addis/addi pair, so they must fit in 32 bits. *)
+  let fits d = d >= -0x8000_0000 && d <= 0x7FFF_7FFF in
   match select_addr exp with
-    (Asymbol s, d, _dbg) ->
+    (Asymbol s, d, _dbg) when fits d ->
       (Ibased(s, d), Ctuple [])
-  | (Alinear e, d, _dbg) ->
+  | (Alinear e, d, _dbg) when fits d ->
       (Iindexed d, e)
-  | (Aadd(e1, e2), d, dbg) ->
+  | (Aadd(e1, e2), d, dbg) when fits d ->
       if d = 0
       then (Iindexed2, Ctuple[e1; e2])
       else (Iindexed d, Cop(Cadda, [e1; e2], dbg))
+  | _ ->
+      (Iindexed 0, exp)
 
 method! select_operation op args dbg =
   match (op, args) with
