@@ -1188,7 +1188,11 @@ L(do_perform):
         sd      a3, 0(a1) /* Update continuation with the new cont_tail */
         sd      a4, Handler_parent(t3) /* Connect new cont_tail to cont_head */
         ld      a2, Handler_effect(t3) /* a2 := effect handler */
-        tail    PLT(caml_apply2)
+    /* On an OCaml stack: jump through the GOT. TMP2 is not a link register */
+L(got_apply2):
+        auipc   TMP2, %got_pcrel_hi(caml_apply2)
+        ld      TMP2, %pcrel_lo(L(got_apply2))(TMP2)
+        jr      TMP2
 1:
     /*  No parent stack. Switch back to original performer before raising
         Effect.Unhandled. */

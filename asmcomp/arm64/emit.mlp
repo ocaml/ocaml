@@ -129,6 +129,26 @@ let emit_addressing addr r =
       assert (not !Clflags.dlcode);  (* see selection.ml *)
       `[{emit_reg r}, #:lo12:{emit_symbol_offset s ofs}]`
 
+(* Calls and tail calls to a symbol made on an OCaml stack load their target
+   from the GOT, filled at load time: a PLT or lazy dyld stub may run the
+   dynamic linker's resolver there. reg_tmp1 (x16) is not allocatable. *)
+let emit_load_call_target s =
+  if macosx then begin
+    `	adrp	{emit_reg reg_tmp1}, {emit_symbol s}@GOTPAGE\n`;
+    `	ldr	{emit_reg reg_tmp1}, [{emit_reg reg_tmp1}, {emit_symbol s}@GOTPAGEOFF]\n`
+  end else begin
+    `	adrp	{emit_reg reg_tmp1}, :got:{emit_symbol s}\n`;
+    `	ldr	{emit_reg reg_tmp1}, [{emit_reg reg_tmp1}, #:got_lo12:{emit_symbol s}]\n`
+  end
+
+let emit_call s =
+  emit_load_call_target s;
+  `	blr	{emit_reg reg_tmp1}\n`
+
+let emit_jump s =
+  emit_load_call_target s;
+  `	br	{emit_reg reg_tmp1}\n`
+
 (* Record live pointers at call points *)
 
 let record_frame_label env live dbg =
@@ -152,7 +172,8 @@ let record_frame env live dbg =
   let lbl = record_frame_label env live dbg in `{emit_label lbl}:`
 
 let emit_call_gc gc =
-  `{emit_label gc.gc_lbl}:	bl	{emit_symbol "caml_call_gc"}\n`;
+  `{emit_label gc.gc_lbl}:`;
+  emit_call "caml_call_gc";
   `{emit_label gc.gc_frame_lbl}:	b	{emit_label gc.gc_return_lbl}\n`
 
 let bound_error_label env dbg =
@@ -169,7 +190,8 @@ let bound_error_label env dbg =
   end
 
 let emit_call_bound_error bd =
-  `{emit_label bd.bd_lbl}:	bl	{emit_symbol "caml_ml_array_bound_error"}\n`;
+  `{emit_label bd.bd_lbl}:`;
+  emit_call "caml_ml_array_bound_error";
   `{emit_label bd.bd_frame}:\n`
 
 (* Names of various instructions *)
@@ -378,8 +400,8 @@ let num_call_gc_and_check_bound_points env =
 let max_out_of_line_code_offset ~num_call_gc ~num_check_bound =
   if num_call_gc < 1 && num_check_bound < 1 then 0
   else begin
-    let size_of_call_gc = 2 in
-    let size_of_check_bound = 1 in
+    let size_of_call_gc = 4 in
+    let size_of_check_bound = 3 in
     let size_of_last_thing =
       (* Call-GC points come before check-bound points. *)
       if num_check_bound >= 1 then size_of_check_bound else size_of_call_gc
@@ -466,13 +488,13 @@ module Size = struct
        if f = 0L || is_immediate_float f then 1 else 2
     | Lop (Iconst_symbol _) -> 2
     | Lop (Icall_ind) -> 1
-    | Lop (Icall_imm _) -> 1
+    | Lop (Icall_imm _) -> 3
     | Lop (Itailcall_ind) -> epilogue_size f
     | Lop (Itailcall_imm { func; _ }) ->
-      if func = f.fun_name then 1 else epilogue_size f
+      if func = f.fun_name then 1 else epilogue_size f + 2
     | Lop (Iextcall {alloc; stack_ofs} ) ->
-      if stack_ofs > 0 then 5
-      else if alloc then 3
+      if stack_ofs > 0 then 7
+      else if alloc then 5
       else 5
     | Lop (Istackoffset n) -> stack_adj_size (-n)
     | Lop (Iload  { memory_chunk; addressing_mode; is_atomic }) ->
@@ -514,8 +536,8 @@ module Size = struct
     | Lop (Ialloc { bytes = num_bytes; _ })
     | Lop (Ispecific (Ialloc_far { bytes = num_bytes; _ })) ->
       begin match num_bytes with
-      | 16 | 24 | 32 -> 2
-      | _ -> 2 + num_instructions_for_intconst (Nativeint.of_int num_bytes)
+      | 16 | 24 | 32 -> 4
+      | _ -> 4 + num_instructions_for_intconst (Nativeint.of_int num_bytes)
       end
     | Lop (Iintop (Icomp _)) -> 2
     | Lop (Icompf _) -> 2
@@ -574,8 +596,8 @@ module Size = struct
     | Lpoptrap -> 1
     | Lraise k ->
       begin match k with
-      | Lambda.Raise_regular -> 1
-      | Lambda.Raise_reraise -> 1
+      | Lambda.Raise_regular -> 3
+      | Lambda.Raise_reraise -> 3
       | Lambda.Raise_notrace -> 3
       end
 
@@ -631,11 +653,11 @@ let assembly_code_for_allocation env i ~n ~far ~dbginfo =
         gc_frame_lbl = lbl_frame; } :: env.call_gc_sites
   end else begin
     begin match n with
-    | 16 -> `	bl	{emit_symbol "caml_alloc1"}\n`
-    | 24 -> `	bl	{emit_symbol "caml_alloc2"}\n`
-    | 32 -> `	bl	{emit_symbol "caml_alloc3"}\n`
+    | 16 -> emit_call "caml_alloc1"
+    | 24 -> emit_call "caml_alloc2"
+    | 32 -> emit_call "caml_alloc3"
     | _  -> emit_intconst reg_x8 (Nativeint.of_int n);
-            `	bl	{emit_symbol "caml_allocN"}\n`
+            emit_call "caml_allocN"
     end;
     `{emit_label lbl_frame}:	add	{emit_reg i.res.(0)}, {emit_reg reg_alloc_ptr}, #8\n`
   end
@@ -811,7 +833,7 @@ let emit_instr env i =
         `	blr	{emit_reg i.arg.(0)}\n`;
         `{record_frame env i.live (Dbg_other i.dbg)}\n`
     | Lop(Icall_imm { func; }) ->
-        `	bl	{emit_symbol func}\n`;
+        emit_call func;
         `{record_frame env i.live (Dbg_other i.dbg)}\n`
     | Lop(Itailcall_ind) ->
         output_epilogue env (fun () -> `	br	{emit_reg i.arg.(0)}\n`)
@@ -819,17 +841,17 @@ let emit_instr env i =
         if func = env.f.fun_name then
           `	b	{emit_label env.f.fun_tailrec_entry_point_label}\n`
         else
-          output_epilogue env (fun () -> `	b	{emit_symbol func}\n`)
+          output_epilogue env (fun () -> emit_jump func)
     | Lop(Iextcall {func; alloc; stack_ofs}) ->
         if stack_ofs > 0 then begin
           `	mov	{emit_reg reg_stack_arg_begin}, sp\n`;
           `	add	{emit_reg reg_stack_arg_end}, sp, #{emit_int (Misc.align stack_ofs 16)}\n`;
           emit_load_symbol_addr reg_x8 func;
-          `	bl	{emit_symbol "caml_c_call_stack_args"}\n`;
+          emit_call "caml_c_call_stack_args";
           `{record_frame env i.live (Dbg_other i.dbg)}\n`
         end else if alloc then begin
           emit_load_symbol_addr reg_x8 func;
-          `	bl	{emit_symbol "caml_c_call"}\n`;
+          emit_call "caml_c_call";
           `{record_frame env i.live (Dbg_other i.dbg)}\n`
         end else begin
           (* Store OCaml stack in x19 register and restore later. *)
@@ -1211,10 +1233,10 @@ let emit_instr env i =
     | Lraise k ->
         begin match k with
         | Lambda.Raise_regular ->
-          `	bl	{emit_symbol "caml_raise_exn"}\n`;
+          emit_call "caml_raise_exn";
           `{record_frame env Reg.Set.empty (Dbg_raise i.dbg)}\n`
         | Lambda.Raise_reraise ->
-          `	bl	{emit_symbol "caml_reraise_exn"}\n`;
+          emit_call "caml_reraise_exn";
           `{record_frame env Reg.Set.empty (Dbg_raise i.dbg)}\n`
         | Lambda.Raise_notrace ->
           `	mov	sp, {emit_reg reg_trap_ptr}\n`;
@@ -1277,10 +1299,10 @@ let fundecl fundecl =
       let s = (Config.stack_threshold + max_frame_size / 8) in
       `	mov	{emit_reg reg_tmp1}, #{emit_int s}\n`;
       `	stp	{emit_reg reg_tmp1}, x30, [sp, #-16]!\n`;
-      `	bl	{emit_symbol "caml_call_realloc_stack"}\n`;
+      emit_call "caml_call_realloc_stack";
       `	ldp	{emit_reg reg_tmp1}, x30, [sp], #16\n`;
       (* fall through function entry point *)
-      Some overflow, 5
+      Some overflow, 7
     end else
       None, 0 in
   `{emit_symbol fundecl.fun_name}:\n`;
