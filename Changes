@@ -343,6 +343,14 @@ Working version
   (Edwin Török, report by Sam Moelius, suggestions by Tim McGilchrist,
    review by Nick Barnes, Tim McGilchrist, and Benjamin Canou)
 
+* #15389:  `Runtime_events.create_cursor None` and the removal of the ring
+  file on exit now work after the program changes directory, as the ring
+  file's absolute path is stored. `Runtime_events.path` now returns an
+  absolute path. If the ring file cannot be removed a warning is shown
+  if `Sys.runtime_warnings_enabled ()`.
+  (Edwin Török, report by Sam Moelius,
+   review by Nick Barnes, Tim McGilchrist and Benjamin Canou)
+
 OCaml 5.6.0
 -----------
 
