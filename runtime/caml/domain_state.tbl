@@ -73,42 +73,45 @@ DOMAIN_STATE(uintnat, marking_done)
 DOMAIN_STATE(uintnat, sweeping_done)
 /* Is sweeping done for the current major cycle. */
 
-DOMAIN_STATE(uintnat, allocated_words)
-/* Number of words allocated in the major heap (by promotion or
-   direct allocation) since the latest slice. */
+DOMAIN_STATE(uintnat, allocated_words_on_heap)
+DOMAIN_STATE(uintnat, allocated_words_off_heap)
+/* Number of words allocated on/off the major heap
+   (by promotion or direct allocation) since the latest slice. */
 
-DOMAIN_STATE(uintnat, allocated_words_direct)
-/* Subset of [allocated_words] that was allocated directly to the
-   major heap since the latest slice. */
+DOMAIN_STATE(double, allocated_awu_direct)
+/* Subset of the AWU corresponding to [allocated_words_{on,off}_heap]
+   that were allocated directly (not promoted) in the major heap since
+   the latest slice. */
 
-DOMAIN_STATE(uintnat, allocated_words_suspended)
-/* Subset of [allocated_words] that were allocated in ramp-up
-   phases since the latest slice.
+DOMAIN_STATE(double, allocated_awu_suspended)
+/* Subset of the AWU corresponding to [allocated_words_{on,off}_heap]
+   that were allocated in ramp-up phases since the latest slice.
 
    The corresponding deallocation work is "suspended" for later
    ramp-down phases, instead of being performed in the next slice. */
 
-DOMAIN_STATE(uintnat, allocated_words_resumed)
-/* A number of allocated words (disjoint from [allocated_words])
+DOMAIN_STATE(double, allocated_awu_resumed)
+/* Numbers of AWU (disjoint from [allocated_words_{on,off}_heap])
    whose deallocation work was suspended by a previous ramp-up phase,
    and was resumed during a ramp-down phase since the latest slice. */
 
-DOMAIN_STATE(intnat, current_ramp_up_allocated_words_diff)
-/* The total number of suspended deallocation words for the current ramp-up
-   phase is [allocated_suspended + current_ramp_up_allocated_words_diff].
+DOMAIN_STATE(double, current_ramp_up_allocated_awu_diff)
+/* The total number of suspended-deallocation AWU for
+   the current ramp-up phase is
+   [allocated_words_awu_suspended + current_ramp_up_allocated_awu_diff].
 
-   When [current_ramp_up_allocated_words_diff] is positive, it adds
-   allocations that happened during the current ramp-up phase but
+   When [current_ramp_up_allocated_awu_diff] is positive,
+   it adds allocations that happened during the current ramp-up phase but
    before the latest slice.
 
-   When [current_ramp_up_allocated_words_diff] is negative, it
-   subtracts allocations that happened since the latest slice but
+   When [current_ramp_up_allocated_awu_diff] is negative,
+   it subtracts allocations that happened since the latest slice but
    during a previous ramp-up phase.
 
    (Instead of tracking a difference, we could count the total
-   number of suspended deallocation of the ramp_up phase, but
+   number of suspended deallocations of the ramp_up phase, but
    this would require additional work to increment this value
-   in [caml_update_major_allocated_words].)
+   in [Caml_update_major_alloc_*].)
 */
 
 DOMAIN_STATE(uintnat, swept_words)
@@ -157,22 +160,18 @@ DOMAIN_STATE(int, unique_id)
 DOMAIN_STATE(value, dls_root)
 /* Domain-local state */
 
-DOMAIN_STATE(double, extra_heap_resources)
-DOMAIN_STATE(double, extra_heap_resources_minor)
+DOMAIN_STATE(uintnat, minor_off_heap_size)
 
-DOMAIN_STATE(uintnat, dependent_size)
-DOMAIN_STATE(uintnat, dependent_allocated)
-
+DOMAIN_STATE(double, slice_target_awu)
 /* How much work needs to be done (by all domains) before we stop this slice. */
-DOMAIN_STATE(intnat, slice_target)
 
 /* Minimum amount of work to do in this slice by this domain. */
-DOMAIN_STATE(intnat, slice_budget)
+DOMAIN_STATE(double, slice_budget_awu)
 
-/* Accounting for sweeping work done while allocating. */
 DOMAIN_STATE(uintnat, sweep_work_done_between_slices)
-/* Accounting for marking work done in the write barrier. */
+/* Accounting for sweeping work done while allocating. */
 DOMAIN_STATE(uintnat, mark_work_done_between_slices)
+/* Accounting for marking work done in the write barrier. */
 
 DOMAIN_STATE(struct caml_extern_state*, extern_state)
 DOMAIN_STATE(struct caml_intern_state*, intern_state)
