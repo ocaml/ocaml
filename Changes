@@ -343,6 +343,11 @@ Working version
   (Edwin Török, report by Sam Moelius, suggestions by Tim McGilchrist,
    review by Nick Barnes, Tim McGilchrist, and Benjamin Canou)
 
+- #15426: `Runtime_events.read_poll` should not let escaping exceptions
+  wedge/leak the cursor, and invalid event names should not use up
+  an event id.
+  (Edwin Török, review by Nick Barnes and Tim McGilchrist)
+
 OCaml 5.6.0
 -----------
 
