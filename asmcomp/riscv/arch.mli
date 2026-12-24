@@ -23,8 +23,7 @@ val command_line_options : (string * Arg.spec * string) list
 (* Specific operations *)
 
 type specific_operation =
-  | Imultaddf of bool        (* multiply, optionally negate, and add *)
-  | Imultsubf of bool        (* multiply, optionally negate, and subtract *)
+  | Imultaddf of { negate_product : bool; negate_addend : bool }
   | Isqrtf                   (* floating-point square root *)
 
 (* Addressing modes *)

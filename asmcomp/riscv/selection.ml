@@ -63,16 +63,25 @@ method select_addressing _ = function
 
 method! select_operation op args dbg =
   match (op, args) with
-  (* Recognize (neg-)mult-add and (neg-)mult-sub instructions *)
+  (* Recognize the fused multiply-add instructions: a * b + c *)
   | (Caddf, [Cop(Cmulf, [arg1; arg2], _); arg3])
   | (Caddf, [arg3; Cop(Cmulf, [arg1; arg2], _)]) ->
-      (Ispecific (Imultaddf false), [arg1; arg2; arg3])
+      (Ispecific (Imultaddf { negate_product = false; negate_addend = false }),
+       [arg1; arg2; arg3])
+  (* a * b - c *)
   | (Csubf, [Cop(Cmulf, [arg1; arg2], _); arg3]) ->
-      (Ispecific (Imultsubf false), [arg1; arg2; arg3])
-  | (Cnegf, [Cop(Csubf, [Cop(Cmulf, [arg1; arg2], _); arg3], _)]) ->
-      (Ispecific (Imultsubf true), [arg1; arg2; arg3])
-  | (Cnegf, [Cop(Caddf, [Cop(Cmulf, [arg1; arg2], _); arg3], _)]) ->
-      (Ispecific (Imultaddf true), [arg1; arg2; arg3])
+      (Ispecific (Imultaddf { negate_product = false; negate_addend = true }),
+       [arg1; arg2; arg3])
+  (* -(a * b) + c *)
+  | (Csubf, [arg3; Cop(Cmulf, [arg1; arg2], _)])
+  | (Caddf, [Cop(Cnegf, [Cop(Cmulf, [arg1; arg2], _)], _); arg3])
+  | (Caddf, [arg3; Cop(Cnegf, [Cop(Cmulf, [arg1; arg2], _)], _)]) ->
+      (Ispecific (Imultaddf { negate_product = true; negate_addend = false }),
+       [arg1; arg2; arg3])
+  (* -(a * b) - c *)
+  | (Csubf, [Cop(Cnegf, [Cop(Cmulf, [arg1; arg2], _)], _); arg3]) ->
+      (Ispecific (Imultaddf { negate_product = true; negate_addend = true }),
+       [arg1; arg2; arg3])
   (* Recognize square root *)
   | (Cextcall("sqrt", _, _, _), [arg]) ->
       (Ispecific Isqrtf, [arg])
@@ -80,7 +89,8 @@ method! select_operation op args dbg =
      argument types. *)
   | (Cextcall("caml_fma", _, [XFloat; XFloat; XFloat], false),
      [arg1; arg2; arg3]) ->
-      (Ispecific (Imultaddf false), [arg1; arg2; arg3])
+      (Ispecific (Imultaddf { negate_product = false; negate_addend = false }),
+       [arg1; arg2; arg3])
   | (Cstore (Word_int | Word_val as memory_chunk, Assignment), [arg1; arg2]) ->
       (* Use trivial addressing mode for non-initializing stores *)
       (Istore (memory_chunk, Iindexed 0, true), [arg2; arg1])

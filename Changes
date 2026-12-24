@@ -343,6 +343,10 @@ Working version
   (Edwin Török, report by Sam Moelius, suggestions by Tim McGilchrist,
    review by Nick Barnes, Tim McGilchrist, and Benjamin Canou)
 
+- #15527: On RISC-V, fix the sign of an exact zero result of
+  -. (a *. b -. c) and -. (a *. b +. c).
+  (Michael Bacarella, review by Stefan Muenzel)
+
 OCaml 5.6.0
 -----------
 

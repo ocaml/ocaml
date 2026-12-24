@@ -275,10 +275,13 @@ let name_for_floatop2 = function
 
 (* Three-operand specific operations only, [Isqrtf] is emitted directly. *)
 let name_for_specific = function
-  | Imultaddf false -> "fmadd.d"
-  | Imultaddf true  -> "fnmadd.d"
-  | Imultsubf false -> "fmsub.d"
-  | Imultsubf true  -> "fnmsub.d"
+  | Imultaddf { negate_product; negate_addend } ->
+      begin match negate_product, negate_addend with
+      | false, false -> "fmadd.d"
+      | false, true  -> "fmsub.d"
+      | true,  false -> "fnmsub.d"
+      | true,  true  -> "fnmadd.d"
+      end
   | _ -> Misc.fatal_error "Emit.name_for_specific"
 
 (* Output the assembly code for an instruction *)
