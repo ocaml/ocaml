@@ -7,6 +7,11 @@ Working version
 
 ### Runtime system:
 
+- #15529: The debug runtime checks invariants of the major GC at each phase
+  change, and walks the major heap once marking is complete. This makes the
+  debug runtime slower on programs with a large heap.
+  (KC Sivaramakrishnan)
+
 - #15049: Add a runtime events lifecycle event EV_PROCESS_CREATE, emitted on
   all platforms when a child process is created by Unix.create_process and the
   functions built on it.
