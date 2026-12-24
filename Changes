@@ -343,6 +343,12 @@ Working version
   (Edwin Török, report by Sam Moelius, suggestions by Tim McGilchrist,
    review by Nick Barnes, Tim McGilchrist, and Benjamin Canou)
 
+* #15425: `Runtime_events.free_cursor`: avoid use-after-free by raising an
+  exception instead. Avoid double-free by letting the finalizer free it.
+  The C consumer API will free it immediately when not in use.
+  Calling `free_cursor` twice now raises an exception.
+  (Edwin Török, report by KC Sivaramakrishnan, review by)
+
 OCaml 5.6.0
 -----------
 
