@@ -612,6 +612,15 @@ value caml_bytecode_interpreter(code_t prog, asize_t prog_size,
 
     Instruct(RESTART): {
       int num_args = Wosize_val(env) - 3;
+      /* The callee was checked to have [Stack_threshold_words] free, which
+         does not account for the arguments pushed here. */
+      if (sp - Stack_threshold_ptr(domain_state->current_stack) < num_args) {
+        domain_state->current_stack->sp = sp;
+        if (!caml_try_realloc_stack(Stack_threshold_words + num_args)) {
+          Setup_for_c_call; caml_raise_stack_overflow();
+        }
+        sp = domain_state->current_stack->sp;
+      }
       sp -= num_args;
       for (int i = 0; i < num_args; i++) sp[i] = Field(env, i + 3);
       env = Field(env, 2);
