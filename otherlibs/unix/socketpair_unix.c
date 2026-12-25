@@ -29,7 +29,9 @@ CAMLprim value caml_unix_socketpair(value cloexec, value domain,
 {
   int sv[2];
   value res;
-  int ty = caml_unix_socket_type_table[Int_val(type)];
+  int ty = Is_long(type)
+    ? caml_unix_socket_type_table[Int_val(type)]
+    : Int_val(Field(type, 0));
 #ifdef SOCK_CLOEXEC
   if (caml_unix_cloexec_p(cloexec)) ty |= SOCK_CLOEXEC;
 #endif

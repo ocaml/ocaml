@@ -92,7 +92,9 @@ CAMLprim value caml_unix_getaddrinfo(value vnode, value vserv, value vopts)
         hints.ai_family = caml_unix_socket_domain_table[Int_val(Field(v, 0))];
         break;
       case 1:                   /* AI_SOCKTYPE of socket_type */
-        hints.ai_socktype = caml_unix_socket_type_table[Int_val(Field(v, 0))];
+        hints.ai_socktype = Is_long(Field(v,0))
+          ? caml_unix_socket_type_table[Int_val(Field(v, 0))]
+          : Int_val(Field(Field(v, 0), 0));
         break;
       case 2:                   /* AI_PROTOCOL of int */
         hints.ai_protocol = Int_val(Field(v, 0));
