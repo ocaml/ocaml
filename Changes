@@ -343,6 +343,9 @@ Working version
   (Edwin Török, report by Sam Moelius, suggestions by Tim McGilchrist,
    review by Nick Barnes, Tim McGilchrist, and Benjamin Canou)
 
+- #15169: Fix attributes not applying in some type declaration nodes.
+  (Michał Kosior, review by )
+
 OCaml 5.6.0
 -----------
 
