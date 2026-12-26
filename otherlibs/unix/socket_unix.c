@@ -17,6 +17,7 @@
 #include <caml/fail.h>
 #include <caml/mlvalues.h>
 #include "caml/unixsupport.h"
+#include "cst2constr.h"
 
 #ifdef HAS_SOCKETS
 
@@ -38,11 +39,23 @@ const int caml_unix_socket_type_table[] = {
   SOCK_STREAM, SOCK_DGRAM, SOCK_RAW, SOCK_SEQPACKET
 };
 
+CAMLprim value caml_unix_socket_type_of_int(value type)
+{
+  static const int len =
+    sizeof(caml_unix_socket_type_table) /
+    sizeof(caml_unix_socket_type_table[0]);
+
+  return caml_unix_cst_to_constr(type, caml_unix_socket_type_table, len, -type);
+}
+
 CAMLprim value caml_unix_socket(value cloexec, value domain,
                            value type, value proto)
 {
   int retcode;
-  int ty = caml_unix_socket_type_table[Int_val(type)];
+  int ty = Is_long(type)
+    ? caml_unix_socket_type_table[Int_val(type)]
+    : Int_val(Field(type, 0));
+
 #ifdef SOCK_CLOEXEC
   if (caml_unix_cloexec_p(cloexec)) ty |= SOCK_CLOEXEC;
 #endif

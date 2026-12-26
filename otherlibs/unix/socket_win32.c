@@ -16,6 +16,7 @@
 #include <caml/mlvalues.h>
 #include <caml/memory.h>
 #include "caml/unixsupport.h"
+#include "cst2constr.h"
 
 const int caml_unix_socket_domain_table[] = {
   PF_UNIX, PF_INET, PF_INET6
@@ -24,6 +25,15 @@ const int caml_unix_socket_domain_table[] = {
 const int caml_unix_socket_type_table[] = {
   SOCK_STREAM, SOCK_DGRAM, SOCK_RAW, SOCK_SEQPACKET
 };
+
+CAMLprim value caml_unix_socket_type_of_int(value type)
+{
+  static const int len =
+    sizeof(caml_unix_socket_type_table) /
+    sizeof(caml_unix_socket_type_table[0]);
+
+  return caml_unix_cst_to_constr(type, caml_unix_socket_type_table, len, -type);
+}
 
 SOCKET caml_win32_socket(int domain, int type, int protocol,
                          LPWSAPROTOCOL_INFO info,
@@ -68,7 +78,9 @@ CAMLprim value caml_unix_socket(value cloexec, value domain, value type,
   CAMLlocal1(v_socket);
   SOCKET s;
   s = caml_win32_socket(caml_unix_socket_domain_table[Int_val(domain)],
-                        caml_unix_socket_type_table[Int_val(type)],
+                        Is_long(type)
+                        ? caml_unix_socket_type_table[Int_val(type)]
+                        : Int_val(Field(type, 0)),
                         Int_val(proto),
                         NULL,
                         ! caml_unix_cloexec_p(cloexec));

@@ -590,6 +590,13 @@ type socket_type =
   | SOCK_DGRAM
   | SOCK_RAW
   | SOCK_SEQPACKET
+  | SOCK_Other of int
+
+external socket_type_of_int: int -> int =
+  "caml_unix_socket_type_of_int" [@@noalloc]
+let socket_type_of_int i =
+  let r = socket_type_of_int i in
+  if r >= 0 then (Obj.magic r :socket_type) else SOCK_Other i
 
 type sockaddr =
     ADDR_UNIX of string
@@ -723,6 +730,8 @@ let setsockopt_optint fd opt v = SO.set SO.optint fd opt v
 
 let getsockopt_float fd opt = SO.get SO.float fd opt
 let setsockopt_float fd opt v = SO.set SO.float fd opt v
+
+let getsockopt_type fd = socket_type_of_int (getsockopt_int fd SO_TYPE)
 
 let getsockopt_error fd = SO.get SO.error fd SO_ERROR
 

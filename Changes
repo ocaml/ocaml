@@ -109,6 +109,10 @@ Working version
   on POSIX systems.
   (Romain Beauxis, review by Stefan Muenzel and Antonin Décimo)
 
+- #15534: Add Unix.getsockopt_type and add SOCK_Other of int to
+  Unix.socket_type.
+  (Christopher Zimmermann)
+
 ### Tools:
 
 - #14448: ocamllex now prints a `missing-case` warning and shows an example
