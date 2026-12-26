@@ -102,8 +102,29 @@ let () =
 let () =
   (* Test out of bounds *)
   let raises f = assert (try f (); false with Invalid_argument _ -> true) in
+  let raises_oob f =
+    assert (try f (); false
+            with Invalid_argument s -> s = "index out of bounds")
+  in
+  let b = Bytes.make 5 '\x00' in
+  let test i u = raises_oob (fun () -> Bytes.set_utf_8_uchar b i u) in
+  (* negative index *)
+  test (-1) (Uchar.of_int 0x41);
+  test (-1) (Uchar.of_int 0x80);
+  test (-1) (Uchar.of_int 0x800);
+  test (-1) (Uchar.of_int 0x10000);
+  (* index past the end of the buffer *)
+  test 5 (Uchar.of_int 0x41);
+  test 5 (Uchar.of_int 0x80);
+  test 5 (Uchar.of_int 0x800);
+  test 5 (Uchar.of_int 0x10000);
+  test 6 (Uchar.of_int 0x80);
+  test max_int (Uchar.of_int 0x10000);
+  (* empty buffer *)
+  raises_oob (fun () -> Bytes.set_utf_8_uchar Bytes.empty 0 Uchar.min);
+  raises_oob (fun () -> Bytes.set_utf_8_uchar Bytes.empty 0 (Uchar.of_int 0x80));
+  raises_oob (fun () -> Bytes.set_utf_8_uchar Bytes.empty 0 (Uchar.of_int 0x10000));
   (raises @@ fun () -> Bytes.get_utf_8_uchar Bytes.empty 0);
-  (raises @@ fun () -> Bytes.set_utf_8_uchar Bytes.empty 0 Uchar.min);
   (raises @@ fun () -> Bytes.get_utf_16le_uchar Bytes.empty 0);
   (raises @@ fun () -> Bytes.set_utf_16le_uchar Bytes.empty 0 Uchar.min);
   (raises @@ fun () -> Bytes.get_utf_16be_uchar Bytes.empty 0);
