@@ -1222,7 +1222,9 @@ let check_decl sdecl () =
   | Ptype_external _ -> ()
 
 let check_duplicates sdecl_list =
-  List.iter (fun sdecl -> warning_scope_decl sdecl (check_decl sdecl)) sdecl_list
+  List.iter
+    (fun sdecl -> warning_scope_decl sdecl (check_decl sdecl))
+    sdecl_list
 
 (* Force recursion to go through id for private types*)
 let name_recursion sdecl id decl =
