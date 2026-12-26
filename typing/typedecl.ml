@@ -751,7 +751,8 @@ let check_coherence env loc dpath decl =
   | _ -> ()
 
 let check_abbrev env sdecl (id, decl) =
-  check_coherence env sdecl.ptype_loc (Path.Pident id) decl
+  warning_scope_decl sdecl (fun () ->
+    check_coherence env sdecl.ptype_loc (Path.Pident id) decl)
 
 
 (* Note: Well-foundedness for OCaml types
@@ -1191,38 +1192,37 @@ let check_abbrev_regularity ~abs_env env id_loc_list to_check tdecl =
   check_regularity ~abs_env env (List.assoc id id_loc_list) (Path.Pident id)
     decl to_check
 
-let check_duplicates sdecl_list =
+let check_decl sdecl () =
   let labels = Hashtbl.create 7 and constrs = Hashtbl.create 7 in
-  List.iter
-    (fun sdecl ->
-    warning_scope_decl sdecl (fun () ->
-       match sdecl.ptype_kind with
-      Ptype_variant cl ->
-        List.iter
-          (fun pcd ->
-            try
-              let name' = Hashtbl.find constrs pcd.pcd_name.txt in
-              Location.prerr_warning pcd.pcd_loc
-                (Warnings.Duplicate_definitions
-                   ("constructor", pcd.pcd_name.txt, name',
-                    sdecl.ptype_name.txt))
-            with Not_found ->
-              Hashtbl.add constrs pcd.pcd_name.txt sdecl.ptype_name.txt)
-          cl
-    | Ptype_record fl ->
-        List.iter
-          (fun {pld_name=cname;pld_loc=loc} ->
-            try
-              let name' = Hashtbl.find labels cname.txt in
-              Location.prerr_warning loc
-                (Warnings.Duplicate_definitions
-                   ("label", cname.txt, name', sdecl.ptype_name.txt))
-            with Not_found -> Hashtbl.add labels cname.txt sdecl.ptype_name.txt)
-          fl
-    | Ptype_abstract -> ()
-    | Ptype_open -> ()
-    | Ptype_external _ -> ()))
-    sdecl_list
+  match sdecl.ptype_kind with
+  Ptype_variant cl ->
+    List.iter
+      (fun pcd ->
+        try
+          let name' = Hashtbl.find constrs pcd.pcd_name.txt in
+          Location.prerr_warning pcd.pcd_loc
+            (Warnings.Duplicate_definitions
+                ("constructor", pcd.pcd_name.txt, name',
+                sdecl.ptype_name.txt))
+        with Not_found ->
+          Hashtbl.add constrs pcd.pcd_name.txt sdecl.ptype_name.txt)
+      cl
+  | Ptype_record fl ->
+      List.iter
+        (fun {pld_name=cname;pld_loc=loc} ->
+          try
+            let name' = Hashtbl.find labels cname.txt in
+            Location.prerr_warning loc
+              (Warnings.Duplicate_definitions
+                 ("label", cname.txt, name', sdecl.ptype_name.txt))
+          with Not_found -> Hashtbl.add labels cname.txt sdecl.ptype_name.txt)
+        fl
+  | Ptype_abstract -> ()
+  | Ptype_open -> ()
+  | Ptype_external _ -> ()
+
+let check_duplicates sdecl_list =
+  List.iter (fun sdecl -> warning_scope_decl sdecl (check_decl sdecl)) sdecl_list
 
 (* Force recursion to go through id for private types*)
 let name_recursion sdecl id decl =
@@ -1245,8 +1245,6 @@ let name_recursion_decls sdecls decls =
 (* Warn on definitions of type "type foo = ()" which redefine a different unit
    type and are likely a mistake. *)
 let check_redefined_unit (td: Parsetree.type_declaration) =
-  Builtin_attributes.warning_scope ~ppwarning:false
-    td.ptype_attributes (fun () ->
   let open Parsetree in
   let is_unit_constructor cd = cd.pcd_name.txt = "()" in
   match td with
@@ -1256,7 +1254,11 @@ let check_redefined_unit (td: Parsetree.type_declaration) =
     when is_unit_constructor cd ->
       Location.prerr_warning td.ptype_loc (Warnings.Redefining_unit name)
   | _ ->
-      ())
+    ()
+
+let check_redefined_unit td =
+  Builtin_attributes.warning_scope ~ppwarning:false td.ptype_attributes
+    (fun () -> check_redefined_unit td)
 
 (* Update a temporary definition to share recursion *)
 let update_type temp_env env id loc =
@@ -1433,9 +1435,7 @@ let transl_type_decl env rec_flag sdecl_list =
   (* Compute the final environment with variance and immediacy *)
   let final_env = add_types_to_env decls shapes env in
   (* Check re-exportation *)
-  List.iter2 (fun name_sdecl (id, slot) ->
-      warning_scope_decl name_sdecl (fun () ->
-      check_abbrev final_env name_sdecl (id, slot))) sdecl_list decls;
+  List.iter2 (check_abbrev final_env) sdecl_list decls;
   (* Keep original declaration *)
   let final_decls =
     List.map2
