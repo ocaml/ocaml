@@ -24,6 +24,9 @@ CAMLextern char * caml_strerror(int errnum, char * buf, size_t buflen);
 
 #define NO_ARG Val_int(0)
 
+CAMLextern value caml_exception_sys_error_errno (value, int);
+CAMLextern value caml_exception_sys_io_error (value, int);
+
 CAMLnoret CAMLextern void caml_sys_error (value);
 
 CAMLnoret CAMLextern void caml_sys_io_error (value);
