@@ -186,7 +186,7 @@ Working version
 
 - #15505, #15524: POWER, fix assembler errors for memory accesses at
   constant offsets that do not fit in 32 bits.
-  (Tim McGilchrist, report by Antonin Décimo, review by ?????)
+  (Tim McGilchrist, report by Antonin Décimo, review by Stefan Muenzel)
 
 - #15377, #15475: Domain.at_exit could lose callbacks registered
   concurrently by systhreads of the same domain.
