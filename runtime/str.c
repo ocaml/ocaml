@@ -373,7 +373,8 @@ CAMLprim value caml_blit_bytes(value s1, value ofs1, value s2, value ofs2,
 CAMLprim value caml_blit_string(value s1, value ofs1, value s2, value ofs2,
                                 value n)
 {
-  return caml_blit_bytes (s1, ofs1, s2, ofs2, n);
+  memcpy(&Byte(s2, Long_val(ofs2)), &Byte(s1, Long_val(ofs1)), Long_val(n));
+  return Val_unit;
 }
 
 CAMLprim value caml_fill_bytes(value s, value offset, value len, value init)

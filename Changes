@@ -109,6 +109,8 @@ Working version
   on POSIX systems.
   (Romain Beauxis, review by Stefan Muenzel and Antonin Décimo)
 
+- #15533: Use memcpy instead of memmove in caml_blit_string().
+
 ### Tools:
 
 - #14448: ocamllex now prints a `missing-case` warning and shows an example
