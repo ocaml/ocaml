@@ -87,11 +87,32 @@ module type[@warning "-67"] S = functor (Unused : sig end) -> sig end;;
 module type S = (Unused : sig end) -> sig end
 |}]
 
-
 module type S = functor (Unused : sig end) -> sig end [@@warning "-67"];;
 
 [%%expect{|
 module type S = (Unused : sig end) -> sig end
+|}]
+
+module type S = (functor (Unused : sig end) -> sig end)[@warning "-67"];;
+
+[%%expect{|
+module type S = (Unused : sig end) -> sig end
+|}]
+
+module type S = sig
+  module[@warning "-67"] F (Unused : sig end) : sig end
+end;;
+
+[%%expect{|
+module type S = sig module F : (Unused : sig end) -> sig end end
+|}]
+
+module[@warning "-60"] F (X : sig
+  module[@warning "-67"] rec A : sig end
+end) = struct end;;
+
+[%%expect{|
+module F : (X : sig module rec A : sig end end) -> sig end
 |}]
 
 (* Warning 69 *)
