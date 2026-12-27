@@ -1797,7 +1797,8 @@ and transl_signature env sg =
           | None -> None, env
           | Some name ->
               let id, newenv =
-                Env.enter_module_declaration ~scope name pres md env
+                Builtin_attributes.warning_scope pmd.pmd_attributes (fun () ->
+                Env.enter_module_declaration ~scope name pres md env)
               in
               Signature_names.check_module names pmd.pmd_name.loc id;
               Some id, newenv
@@ -2020,8 +2021,9 @@ and transl_recmodule_modtypes env sdecls =
   let make_env curr =
     List.fold_left (fun env (id_shape, _, md, _) ->
       Option.fold ~none:env ~some:(fun (id, shape) ->
+        Builtin_attributes.warning_scope md.Types.md_attributes (fun () ->
         Env.add_module_declaration ~check:true ~shape ~noalias:true
-          id Mp_present md env
+          id Mp_present md env)
       ) id_shape
     ) env curr
   in
@@ -2998,6 +3000,7 @@ and type_str_item ~names ~toplevel ~funct_body anchor env shape_map
           match name.txt with
           | None -> None, env, []
           | Some name ->
+            Builtin_attributes.warning_scope md.md_attributes (fun () ->
             let id, e = Env.enter_module_declaration
               ~scope ~shape:md_shape name pres md env
             in
@@ -3008,7 +3011,7 @@ and type_str_item ~names ~toplevel ~funct_body anchor env shape_map
                          md_attributes = attrs;
                          md_loc = pmb_loc;
                          md_uid;
-                        }, Trec_not, Exported)]
+                        }, Trec_not, Exported)])
         in
         let shape_map = match id with
           | Some id -> Shape.Map.add_module shape_map id md_shape
@@ -3067,19 +3070,20 @@ and type_str_item ~names ~toplevel ~funct_body anchor env shape_map
         let newenv = (* allow aliasing recursive modules from outside *)
           List.fold_left
             (fun env (id_opt, _, mty, _, _, attrs, loc, shape, uid) ->
-               match id_opt with
-               | None -> env
-               | Some id ->
-                   let mdecl =
-                     {
-                       md_type = mty.mty_type;
-                       md_attributes = attrs;
-                       md_loc = loc;
-                       md_uid = uid;
-                     }
-                   in
-                   Env.add_module_declaration ~check:true ~shape
-                     id Mp_present mdecl env
+              match id_opt with
+              | None -> env
+              | Some id ->
+                let mdecl =
+                  {
+                    md_type = mty.mty_type;
+                    md_attributes = attrs;
+                    md_loc = loc;
+                    md_uid = uid;
+                  }
+                in
+                Builtin_attributes.warning_scope mdecl.md_attributes (fun () ->
+                Env.add_module_declaration ~check:true ~shape
+                  id Mp_present mdecl env )
             )
             env bindings1
         in
