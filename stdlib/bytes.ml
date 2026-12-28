@@ -650,6 +650,7 @@ let get_utf_8_uchar b i =
 let set_utf_8_uchar b i u =
   let set = unsafe_set_uint8 in
   let max = length b - 1 in
+  if i < 0 || i > max then invalid_arg "index out of bounds" else
   match Uchar.to_int u with
   | u when u < 0 -> assert false
   | u when u <= 0x007F ->
