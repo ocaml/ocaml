@@ -28,7 +28,7 @@ pipeline {
       steps {
         sh '''
           if [ ! -x tools/check-typo ] ; then
-            echo "tools/check-typo does not appear to be executable?"; >2;
+            echo "tools/check-typo does not appear to be executable?" >&2
             exit 1;
           fi
           tools/check-typo
