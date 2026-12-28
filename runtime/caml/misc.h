@@ -158,8 +158,9 @@ CAMLdeprecated_typedef(addr, char *);
 /* by ocamlopt makes direct references into the domain state structure,*/
 /* which is stored in a register on many platforms. For this to work, */
 /* we need to be able to compute the exact offset of each member. */
-#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 202311L || \
-    defined(__cplusplus)
+#if defined(__cplusplus) || \
+    defined(__STDC_VERSION__) && __STDC_VERSION__ >= 202311L && \
+    (!defined(_MSC_VER) || defined(__clang__))
 #define CAMLalign(n) alignas(n)
 #else
 #define CAMLalign(n) _Alignas(n)
