@@ -14,6 +14,7 @@
 /**************************************************************************/
 
 #define _GNU_SOURCE
+#include <misc_internals.h>
 #include <caml/fail.h>
 #include <caml/mlvalues.h>
 #include "caml/unixsupport.h"
@@ -41,11 +42,8 @@ const int caml_unix_socket_type_table[] = {
 
 CAMLprim value caml_unix_socket_type_of_int(value type)
 {
-  static const int len =
-    sizeof(caml_unix_socket_type_table) /
-    sizeof(caml_unix_socket_type_table[0]);
-
-  return caml_unix_cst_to_constr(type, caml_unix_socket_type_table, len, -type);
+  return caml_unix_cst_to_constr(type, caml_unix_socket_type_table,
+      countof(caml_unix_socket_type_table), -type);
 }
 
 CAMLprim value caml_unix_socket(value cloexec, value domain,
