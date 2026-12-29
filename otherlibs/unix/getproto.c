@@ -13,6 +13,8 @@
 /*                                                                        */
 /**************************************************************************/
 
+#define CAML_INTERNALS
+
 #include <caml/mlvalues.h>
 #include <caml/alloc.h>
 #include <caml/fail.h>
@@ -52,7 +54,9 @@ CAMLprim value caml_unix_getprotobyname(value name)
 CAMLprim value caml_unix_getprotobynumber(value proto)
 {
   struct protoent * entry;
-  entry = getprotobynumber(Int_val(proto));
+  int proto_c = caml_check_argument_fits_c_int(
+    proto, "Unix.getprotobynumber: protocol number out of range");
+  entry = getprotobynumber(proto_c);
   if (entry == (struct protoent *) NULL) caml_raise_not_found();
   return alloc_proto_entry(entry);
 }
