@@ -345,6 +345,11 @@ Working version
   (Edwin Török, report by Sam Moelius, suggestions by Tim McGilchrist,
    review by Nick Barnes, Tim McGilchrist, and Benjamin Canou)
 
+* #15539: `Unix.getservbyport`, `Unix.getprotobynumber` and
+  `Unix.getnameinfo` now raise `Invalid_argument` when the port or protocol
+  number is out of range, instead of truncating or ignoring it.
+  (Akhil Tulluri, report by KC Sivaramakrishnan, review by ...)
+
 OCaml 5.6.0
 -----------
 
