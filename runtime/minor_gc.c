@@ -153,12 +153,16 @@ void caml_set_minor_heap_size (asize_t wsize)
  * saved). `oldify_one` adds blocks to the todo list; `oldify_mopup`
  * traverses it.
  *
- * Blocks with scannable size 1 are scanned tail-recursively in
- * `oldify_one`.
+ * Ordinary one-field blocks are scanned tail-recursively in
+ * `oldify_one`. `oldify_mopup` scans the fiber stacks of promoted
+ * continuations recorded in `stacks`.
 */
 
 struct oldify_state {
   value todo_list;
+  struct stack_info** stacks;
+  uintnat stacks_count;
+  uintnat stacks_size;
   caml_domain_state* domain;
   bool domain_alone;
   status status;
@@ -356,7 +360,16 @@ tail_call:
         struct stack_info* stk = Ptr_val(field0);
         Field(result, 0) = field0;
         if (stk != NULL) {
-          caml_scan_stack(&oldify_one, oldify_scanning_flags, st, stk, 0);
+          if (st->stacks_count == st->stacks_size) {
+            uintnat size = st->stacks_size == 0 ? 64 : 2 * st->stacks_size;
+            struct stack_info** stacks =
+              caml_stat_resize_noexc(st->stacks, size * sizeof(*stacks));
+            if (stacks == NULL)
+              caml_fatal_error("no room to grow the minor GC stack list");
+            st->stacks = stacks;
+            st->stacks_size = size;
+          }
+          st->stacks[st->stacks_count++] = stk;
         }
       } else if (!Scannable_tag(tag)) {
         CAMLassert (infix_offset == 0);
@@ -399,7 +412,12 @@ static mopup_result oldify_mopup (struct oldify_state* st, int do_ephemerons)
 
   do {
     redo = false;
-    while (st->todo_list != 0) {
+    while (st->todo_list != 0 || st->stacks_count != 0) {
+      if (st->todo_list == 0) {
+        caml_scan_stack(&oldify_one, oldify_scanning_flags, st,
+                        st->stacks[--st->stacks_count], 0);
+        continue;
+      }
       value v = st->todo_list;                        /* Get the head. */
       CAMLassert (Is_promoted_hd(get_header_val(v))); /* It must be promoted. */
       value new_v = Field(v, 0);                      /* Follow forwarding. */
@@ -699,6 +717,7 @@ caml_empty_minor_heap_promote(caml_domain_state* domain,
 
   CAML_EV_BEGIN(EV_MINOR_LOCAL_ROOTS_PROMOTE);
   (void)oldify_mopup (&st, 0); /* ignore result as we're not doing ephemerons */
+  caml_stat_free(st.stacks);
   CAML_EV_END(EV_MINOR_LOCAL_ROOTS_PROMOTE);
   CAML_EV_END(EV_MINOR_LOCAL_ROOTS);
 

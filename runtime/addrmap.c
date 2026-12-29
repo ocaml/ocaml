@@ -64,7 +64,9 @@ value caml_addrmap_lookup(struct addrmap* t, value key)
 static void addrmap_alloc(struct addrmap* t, uintnat sz)
 {
   CAMLassert(Is_power_of_2(sz));
-  t->entries = caml_stat_alloc(sizeof(struct addrmap_entry) * sz);
+  t->entries = caml_stat_alloc_noexc(sizeof(struct addrmap_entry) * sz);
+  if (t->entries == NULL)
+    caml_fatal_error("no room to grow an address map");
   t->size = sz;
   for (uintnat i = 0; i < sz; i++) {
     t->entries[i].key = ADDRMAP_INVALID_KEY;
