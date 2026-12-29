@@ -1019,9 +1019,9 @@ let emit_instr env i =
     | Lop(Iopaque) ->
         assert (i.arg.(0).loc = i.res.(0).loc)
     | Lop(Ispecific Icompare_ints) ->
-        `\tcmp\t{emit_reg i.arg.(0)}, {emit_reg i.arg.(1)}\n`;
-        `\tcset\t{emit_reg i.res.(0)}, ne\n`;
-        `\tcneg\t{emit_reg i.res.(0)}, {emit_reg i.res.(0)}, lt\n`
+        `	cmp	{emit_reg i.arg.(0)}, {emit_reg i.arg.(1)}\n`;
+        `	cset	{emit_reg i.res.(0)}, ne\n`;
+        `	cneg	{emit_reg i.res.(0)}, {emit_reg i.res.(0)}, lt\n`
     | Lop(Ispecific(Ishiftarith(op, shift))) ->
         let instr = (match op with
                        Ishiftadd    -> "add"
