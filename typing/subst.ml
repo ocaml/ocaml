@@ -596,6 +596,14 @@ module Lazy_types = struct
     | Unit
     | Named of Ident.t option * modtype
 
+  (* Classes and class types are substituted with the signature that
+     contains them: they share type expressions with the type
+     declarations that come with them, and copying them separately
+     would lose this sharing.  Their substitution can only be delayed
+     once they are taken out of the signature. *)
+  type class_declaration = Types.class_declaration delayed
+  type class_type_declaration = Types.class_type_declaration delayed
+
 end
 open Lazy_types
 
@@ -660,6 +668,8 @@ let rec force_delayed subst (Delayed d) =
     (fun (s, older) -> subst s (force_delayed subst older)) d
 
 let force_value_description d = force_delayed value_description d
+let force_class_declaration d = force_delayed class_declaration d
+let force_class_type_declaration d = force_delayed cltype_declaration d
 
 (* The kind of a value is not changed by substitutions. *)
 let rec value_kind (Delayed d) =
@@ -865,6 +875,8 @@ module Lazy = struct
   let of_signature_items sg = Lazy_backtrack.create_forced (S_lazy sg)
   let of_signature_item = lazy_signature_item
   let of_value_description = delayed_of_value
+  let of_class_declaration = delayed_of_value
+  let of_class_type_declaration = delayed_of_value
 
   let module_decl = subst_lazy_module_decl
   let modtype = subst_lazy_modtype
@@ -872,6 +884,8 @@ module Lazy = struct
   let signature = subst_lazy_signature
   let signature_item = subst_lazy_signature_item
   let value_description = delay
+  let class_declaration = delay
+  let class_type_declaration = delay
 
   let force_module_decl = force_module_decl
   let force_modtype = force_modtype
@@ -880,6 +894,8 @@ module Lazy = struct
   let force_signature_once = force_signature_once
   let force_signature_item = force_signature_item
   let force_value_description = force_value_description
+  let force_class_declaration = force_class_declaration
+  let force_class_type_declaration = force_class_type_declaration
 
   let value_kind = value_kind
 end
