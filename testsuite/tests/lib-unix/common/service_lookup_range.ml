@@ -29,7 +29,8 @@ let getnameinfo opts port () =
 
 let check_port expected port =
   expected (getservbyport port);
-  expected (getnameinfo [] port)
+  expected (getnameinfo [] port);
+  expected (getnameinfo [Unix.NI_NUMERICSERV] port)
 
 let () =
   List.iter (check_port accepts) [0; 80; 65535];

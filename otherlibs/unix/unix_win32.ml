@@ -969,6 +969,8 @@ let getnameinfo_emulation addr opts =
   | ADDR_UNIX f ->
       { ni_hostname = ""; ni_service = f } (* why not? *)
   | ADDR_INET(a, p) ->
+      if p < 0 || p > 0xFFFF then
+        invalid_arg "Unix.sockaddr: port number out of range";
       let hostname =
         try
           if List.mem NI_NUMERICHOST opts then raise Not_found;
@@ -988,7 +990,7 @@ let getnameinfo_emulation addr opts =
 let getnameinfo addr opts =
   try
     getnameinfo_system addr opts
-  with Invalid_argument _ ->
+  with Unix_error (ENOSYS, _, _) ->
     getnameinfo_emulation addr opts
 
 (* High-level process management (system, popen) *)
