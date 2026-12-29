@@ -167,6 +167,9 @@ Working version
   files by about 5%. Add a small `Bitvector` module to utils.
   (Hugo Heuzard, review by Stefan Muenzel)
 
+- #15496, #15498: Small performance fixes in cmt2annot and selectgen.
+  (Hugo Heuzard, review by Florian Angeletti and Stefan Muenzel)
+
 ### Build system:
 
 - #10837: Build native-code compilers on FreeBSD/powerpc64le and
