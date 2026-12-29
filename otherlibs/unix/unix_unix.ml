@@ -590,13 +590,15 @@ type socket_type =
   | SOCK_DGRAM
   | SOCK_RAW
   | SOCK_SEQPACKET
-  | SOCK_Other of int
+  | SOCK_RDM
+  | SOCK_DCCP
 
 external socket_type_of_int: int -> int =
   "caml_unix_socket_type_of_int" [@@noalloc]
 let socket_type_of_int i =
   let r = socket_type_of_int i in
-  if r >= 0 then (Obj.magic r :socket_type) else SOCK_Other i
+  if r >= 0 then (Obj.magic r :socket_type)
+  else invalid_arg "Unix.socket_type_of_int: Unknown socket type"
 
 type sockaddr =
     ADDR_UNIX of string

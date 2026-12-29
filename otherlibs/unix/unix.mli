@@ -1519,11 +1519,14 @@ type socket_type =
   | SOCK_DGRAM                  (** Datagram socket *)
   | SOCK_RAW                    (** Raw socket *)
   | SOCK_SEQPACKET              (** Sequenced packets socket *)
-  | SOCK_Other of int
+  | SOCK_RDM                    (** Reliably-delivered messages. *)
+  | SOCK_DCCP                   (** Datagram Congestion Control Protocol. *)
 (** The type of socket kinds, specifying the semantics of
    communications.  [SOCK_SEQPACKET] is included for completeness,
    but is rarely supported by the OS, and needs system calls that
    are not available in this library. *)
+
+val socket_type_of_int : int -> socket_type
 
 type sockaddr =
     ADDR_UNIX of string
@@ -1657,9 +1660,7 @@ type socket_int_option =
   | SO_ERROR
     [@ocaml.deprecated "Use Unix.getsockopt_error instead."]
     (** Deprecated.  Use {!getsockopt_error} instead. *)
-  | SO_TYPE
-    [@ocaml.deprecated "Use Unix.getsockopt_type instead."]
-    (** Deprecated.  Use {!getsockopt_type} instead. *)
+  | SO_TYPE      (** Report the socket type *)
   | SO_RCVLOWAT  (** Minimum number of bytes to process for input operations *)
   | SO_SNDLOWAT  (** Minimum number of bytes to process for output operations *)
 (** The socket options that can be consulted with {!getsockopt_int}

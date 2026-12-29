@@ -200,9 +200,7 @@ CAMLprim value caml_unix_socketpair(value vcloexec, value vdomain, value vtype,
   SOCKET sv[2];
   int rc;
   int domain = caml_unix_socket_domain_table[Int_val(vdomain)];
-  int type = Is_long(vtype)
-    ? caml_unix_socket_type_table[Int_val(vtype)]
-    : Int_val(Field(vtype, 0));
+  int type = caml_unix_socket_type_table[Int_val(vtype)];
   int protocol = Int_val(vprotocol);
   BOOL inherit = ! caml_unix_cloexec_p(vcloexec);
 

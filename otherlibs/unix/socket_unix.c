@@ -37,23 +37,30 @@ const int caml_unix_socket_domain_table[] = {
 };
 
 const int caml_unix_socket_type_table[] = {
-  SOCK_STREAM, SOCK_DGRAM, SOCK_RAW, SOCK_SEQPACKET
+  SOCK_STREAM, SOCK_DGRAM, SOCK_RAW, SOCK_SEQPACKET,
+#ifdef SOCK_RDM
+  SOCK_RDM,
+#else
+  -1
+#endif
+#ifdef SOCK_DCCP
+  SOCK_DCCP,
+#else
+  -1
+#endif
 };
 
 CAMLprim value caml_unix_socket_type_of_int(value type)
 {
   return caml_unix_cst_to_constr(type, caml_unix_socket_type_table,
-      countof(caml_unix_socket_type_table), -type);
+      countof(caml_unix_socket_type_table), -1);
 }
 
 CAMLprim value caml_unix_socket(value cloexec, value domain,
                            value type, value proto)
 {
   int retcode;
-  int ty = Is_long(type)
-    ? caml_unix_socket_type_table[Int_val(type)]
-    : Int_val(Field(type, 0));
-
+  int ty = caml_unix_socket_type_table[Int_val(type)];
 #ifdef SOCK_CLOEXEC
   if (caml_unix_cloexec_p(cloexec)) ty |= SOCK_CLOEXEC;
 #endif
