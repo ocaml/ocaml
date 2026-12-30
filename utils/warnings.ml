@@ -48,7 +48,7 @@ type t =
   | Method_override of string list          (*  7 *)
   | Partial_match of Format_doc.t           (*  8 *)
   | Missing_record_field_pattern of string  (*  9 *)
-  | Non_unit_statement of Format_doc.t      (* 10 *)
+  | Non_unit_statement of Format_doc.t * Format_doc.t option (* 10 *)
   | Redundant_case                          (* 11 *)
   | Redundant_subpat                        (* 12 *)
   | Instance_variable_override of string list (* 13 *)
@@ -950,9 +950,9 @@ let message = function
         Style.inline_code s
         Style.inline_code "; _"
   | Non_unit_statement ty ->
-      msg "this expression should have type %a,@ but it has type %a."
-        Style.inline_code "unit"
+      msg "this expression of type %a is discarded,@ it should have type %a."
         (Style.as_inline_code Format_doc.pp_doc) ty
+        Style.inline_code "unit"
   | Redundant_case -> msg "this match case is unused."
   | Redundant_subpat -> msg "this sub-pattern is unused."
   | Instance_variable_override [lab] ->
