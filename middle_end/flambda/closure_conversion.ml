@@ -33,36 +33,6 @@ type t = {
   mutable declared_symbols : (Symbol.t * Flambda.constant_defining_value) list;
 }
 
-let add_default_argument_wrappers lam =
-  let f (lam : Lambda.lambda) : Lambda.lambda =
-    match lam with
-    | Llet (( Strict | Alias | StrictOpt), _k, id,
-        Lfunction {kind; params; body = fbody; attr; loc}, body) ->
-      begin match
-        Simplif.split_default_wrapper ~id ~kind ~params
-          ~body:fbody ~return:Pgenval ~attr ~loc
-      with
-      | [{ id = fun_id; def }] ->
-        Llet (Alias, Pgenval, fun_id, Lfunction def, body)
-      | [{ id = fun_id; def };
-         { id = inner_fun_id; def = def_inner }] ->
-        Llet (Alias, Pgenval, inner_fun_id, Lfunction def_inner,
-              Llet (Alias, Pgenval, fun_id, Lfunction def, body))
-      | _ -> assert false
-      end
-    | Lletrec (defs, body) ->
-        let defs =
-          List.flatten
-            (List.map
-               (function Lambda.{ id; def = {kind; params; body; attr; loc} } ->
-                   Simplif.split_default_wrapper ~id ~kind ~params ~body
-                     ~return:Pgenval ~attr ~loc)
-               defs)
-        in
-        Lletrec (defs, body)
-    | lam -> lam
-  in
-  Lambda.map f lam
 
 (** Generate a wrapper ("stub") function that accepts a tuple argument and
     calls another function with arguments extracted in the obvious
@@ -641,7 +611,6 @@ and close_let_bound_expression t ?let_rec_ident let_bound_var env
 
 let lambda_to_flambda ~backend ~module_ident ~size lam
       : Flambda.program =
-  let lam = add_default_argument_wrappers lam in
   let module Backend = (val backend : Backend_intf.S) in
   let compilation_unit = Compilation_unit.get_current_exn () in
   let t =

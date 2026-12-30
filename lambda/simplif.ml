@@ -14,7 +14,9 @@
 (**************************************************************************)
 
 (* Elimination of useless Llet(Alias) bindings.
-   Also transform let-bound references into variables. *)
+   Also transform let-bound references into variables.
+   Splitting of functions with optional arguments into a wrapper and an
+   inner function (native code). *)
 
 open Asttypes
 open Lambda
@@ -718,84 +720,158 @@ and emit_tail_infos_lfunction _is_tail lfun =
      current function; so entering a function resets the [is_tail] flag *)
   emit_tail_infos true lfun.body
 
+type wrapper_split = {
+  (* decodes the optional arguments and calls the inner function *)
+  wrapper_body: lambda;
+  (* the rest of the body, still under the old parameter identifiers *)
+  inner_body: lambda;
+  (* the inner function's name, already referred to by [wrapper_body] *)
+  inner_id: Ident.t;
+  (* old parameter -> fresh parameter of the inner function, in order *)
+  renaming: (Ident.t * Ident.t) list;
+}
+
+(* The pieces that split off a default-filling wrapper; [inlinable] is false for
+   members of a recursive group, which cannot be inlined as a whole. *)
+let default_wrapper_parts ~name ~params ~attr ~inlinable ~body =
+  (* Split functions with optional arguments and default values into
+     a wrapper function (likely to be inlined) and an inner function
+     (never inlined).
+
+     However, if the user forces inlining of the function, this is
+     counterproductive; we want the whole function to be inlined,
+     not just the wrapper. So we disable the split when inlining
+     is forced. Cf #12526
+  *)
+  if inlinable && attr.inline = Always_inline then None
+  else
+    let rec aux map = function
+      (* When compiling [fun ?(x=expr) -> body], this is first translated
+         to:
+         [fun *opt* ->
+            let x =
+              match *opt* with
+              | None -> expr
+              | Some *sth* -> *sth*
+            in
+            body]
+         We want to detect the let binding to put it into the wrapper instead of
+         the inner function.
+         We need to find which optional parameter the binding corresponds to,
+         which is why we need a deep pattern matching on the expected result of
+         the pattern-matching compiler for options.
+      *)
+      | Llet(Strict, k, id,
+             (Lifthenelse(Lprim (Pisint _, [Lvar optparam], _), _, _) as def),
+             rest) when
+          Ident.name optparam = "*opt*" && List.mem_assoc optparam params
+            && not (List.mem_assoc optparam map)
+        ->
+          let split = aux ((optparam, id) :: map) rest in
+          { split with
+            wrapper_body = Llet(Strict, k, id, def, split.wrapper_body) }
+      | _ when map = [] -> raise Exit
+      | body ->
+          (* Check that those *opt* identifiers don't appear in the remaining
+             body. This should not appear, but let's be on the safe side. *)
+          let fv = Lambda.free_variables body in
+          List.iter (fun (id, _) -> if Ident.Set.mem id fv then raise Exit) map;
+          let inner_id = Ident.create_local (name ^ "_inner") in
+          let map_param p = try List.assoc p map with Not_found -> p in
+          let args = List.map (fun (p, _) -> Lvar (map_param p)) params in
+          let wrapper_body =
+            Lapply {
+              ap_func = Lvar inner_id;
+              ap_args = args;
+              ap_loc = Loc_unknown;
+              ap_tailcall = Default_tailcall;
+              ap_inlined = Default_inline;
+              ap_specialised = Default_specialise;
+            }
+          in
+          let inner_params = List.map map_param (List.map fst params) in
+          let renaming =
+            List.map (fun id -> id, Ident.rename id) inner_params
+          in
+          { wrapper_body; inner_body = body; inner_id; renaming }
+    in
+    try Some (aux [] body) with Exit -> None
+
 (* Split a function with default parameters into a wrapper and an
    inner function.  The wrapper fills in missing optional parameters
    with their default value and tail-calls the inner function.  The
    wrapper can then hopefully be inlined on most call sites to avoid
    the overhead associated with boxing an optional argument with a
    'Some' constructor, only to deconstruct it immediately in the
-   function's body. *)
-
-let split_default_wrapper ~id:fun_id ~kind ~params ~return ~body ~attr ~loc =
-  let rec aux map = function
-    (* When compiling [fun ?(x=expr) -> body], this is first translated
-       to:
-       [fun *opt* ->
-          let x =
-            match *opt* with
-            | None -> expr
-            | Some *sth* -> *sth*
-          in
-          body]
-       We want to detect the let binding to put it into the wrapper instead of
-       the inner function.
-       We need to find which optional parameter the binding corresponds to,
-       which is why we need a deep pattern matching on the expected result of
-       the pattern-matching compiler for options.
-    *)
-    | Llet(Strict, k, id,
-           (Lifthenelse(Lprim (Pisint _, [Lvar optparam], _), _, _) as def),
-           rest) when
-        Ident.name optparam = "*opt*" && List.mem_assoc optparam params
-          && not (List.mem_assoc optparam map)
-      ->
-        let wrapper_body, inner = aux ((optparam, id) :: map) rest in
-        Llet(Strict, k, id, def, wrapper_body), inner
-    | _ when map = [] -> raise Exit
-    | body ->
-        (* Check that those *opt* identifiers don't appear in the remaining
-           body. This should not appear, but let's be on the safe side. *)
-        let fv = Lambda.free_variables body in
-        List.iter (fun (id, _) -> if Ident.Set.mem id fv then raise Exit) map;
-
-        let inner_id = Ident.create_local (Ident.name fun_id ^ "_inner") in
-        let map_param p = try List.assoc p map with Not_found -> p in
-        let args = List.map (fun (p, _) -> Lvar (map_param p)) params in
-        let wrapper_body =
-          Lapply {
-            ap_func = Lvar inner_id;
-            ap_args = args;
-            ap_loc = Loc_unknown;
-            ap_tailcall = Default_tailcall;
-            ap_inlined = Default_inline;
-            ap_specialised = Default_specialise;
-          }
-        in
-        let inner_params = List.map map_param (List.map fst params) in
-        let new_ids = List.map Ident.rename inner_params in
-        let subst =
-          List.fold_left2 (fun s id new_id ->
-            Ident.Map.add id new_id s
-          ) Ident.Map.empty inner_params new_ids
-        in
-        let body = Lambda.rename subst body in
-        let inner_fun =
-          lfunction' ~kind:Curried
-            ~params:(List.map (fun id -> id, Pgenval) new_ids)
-            ~return ~body ~attr ~loc
-        in
-        (wrapper_body, { id = inner_id;
-                         def = inner_fun })
+   function's body.  The restructuring is a single traversal; the renaming it
+   collects is applied afterwards by [Lambda.rename], never once per level. *)
+let split_default_wrappers lam =
+  (* every split renames fresh identifiers, so the accumulated map is disjoint
+     and one [Lambda.rename] at the end can apply all of it *)
+  let renaming = ref Ident.Map.empty in
+  let mk_wrapper lfun body =
+    lfunction' ~kind:lfun.kind ~params:lfun.params ~return:lfun.return
+      ~body ~attr:default_stub_attribute ~loc:lfun.loc
   in
-  try
-    let body, inner = aux [] body in
-    let attr = default_stub_attribute in
-    [{ id = fun_id;
-       def = lfunction' ~kind ~params ~return ~body ~attr ~loc };
-     inner]
-  with Exit ->
-    [{ id = fun_id;
-       def = lfunction' ~kind ~params ~return ~body ~attr ~loc }]
+  let mk_inner lfun new_ids body =
+    lfunction' ~kind:Curried
+      ~params:(List.map (fun id -> id, Pgenval) new_ids)
+      ~return:lfun.return ~body ~attr:lfun.attr ~loc:lfun.loc
+  in
+  let rec go lam =
+    match lam with
+    | Lfunction lfun ->
+        begin match
+          default_wrapper_parts ~name:"fun"
+            ~params:lfun.params ~attr:lfun.attr ~inlinable:true ~body:lfun.body
+        with
+        | None -> Lfunction (Lambda.map_lfunction go lfun)
+        | Some split ->
+            let wrapper, inner = build lfun split in
+            let wrap_id = Ident.create_local "fun" in
+            (* wrapper first: it is compiled before [inner]'s [fun_inline] is
+               known, so the inner is not inlined into it *)
+            Lletrec ([{ Lambda.id = wrap_id; def = wrapper };
+                      { Lambda.id = split.inner_id; def = inner }],
+                     Lvar wrap_id)
+        end
+    | Lletrec (defs, body) ->
+        let inlinable = List.compare_length_with defs 1 = 0 in
+        Lletrec (List.concat_map (go_def ~inlinable) defs, go body)
+    | Llet (_, _, v, Lfunction lfun, body) ->
+        begin match
+          default_wrapper_parts ~name:(Ident.name v) ~params:lfun.params
+            ~attr:lfun.attr ~inlinable:true ~body:lfun.body
+        with
+        | None -> Lambda.shallow_map go lam
+        | Some split ->
+            let wrapper, inner = build lfun split in
+            (* one group so that a closure block is shared; wrapper first, as
+               above *)
+            Lletrec ([{ Lambda.id = v; def = wrapper };
+                      { Lambda.id = split.inner_id; def = inner }],
+                     go body)
+        end
+    | lam -> Lambda.shallow_map go lam
+  and go_def ~inlinable { Lambda.id = def_id; def = lfun } =
+    match
+      default_wrapper_parts ~name:(Ident.name def_id) ~params:lfun.params
+        ~attr:lfun.attr ~inlinable ~body:lfun.body
+    with
+    | None -> [{ Lambda.id = def_id; def = Lambda.map_lfunction go lfun }]
+    | Some split ->
+        let wrapper, inner = build lfun split in
+        [{ Lambda.id = def_id; def = wrapper };
+         { Lambda.id = split.inner_id; def = inner }]
+  and build lfun { wrapper_body; inner_body; inner_id = _; renaming = pairs } =
+    renaming :=
+      Ident.Map.disjoint_union (Ident.Map.of_list pairs) !renaming;
+    mk_wrapper lfun (go wrapper_body),
+    mk_inner lfun (List.map snd pairs) (go inner_body)
+  in
+  let lam = go lam in
+  if Ident.Map.is_empty !renaming then lam else Lambda.rename !renaming lam
+
 
 (* Simplify local let-bound functions: if all occurrences are
    fully-applied function calls in the same "tail scope", replace the
@@ -1018,6 +1094,7 @@ let simplify_lambda lam =
     |> simplify_exits
     |> simplify_lets
     |> Tmc.rewrite
+    |> (if !Clflags.native_code then split_default_wrappers else Fun.id)
   in
   if !Clflags.annotations
      || Warnings.is_active (Warnings.Wrong_tailcall_expectation true)
