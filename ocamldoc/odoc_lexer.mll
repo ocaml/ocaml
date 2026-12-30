@@ -119,6 +119,7 @@ let utf8 = ['\192'-'\255'] ['\128'-'\191']*
 let identchar_ext = identchar | utf8
 let identstart_ext = lowercase | uppercase | utf8
 let ident_ext = identstart_ext identchar_ext*
+let code_block = "{[" ([^ ']'] | ']'+ [^ ']' '}'])* ']'+ '}'
 
 rule main = parse
     [' ' '\013' '\009' '\012'] +
@@ -233,6 +234,13 @@ and special_comment = parse
         special_comment lexbuf
       }
 
+  | "{["
+      {
+        add_string "{[";
+        Odoc_comments_global.nb_chars := !Odoc_comments_global.nb_chars + 2;
+        code_pre lexbuf
+      }
+
   | "@"lowercase+
       {
         (* we keep the description before we go further *)
@@ -261,6 +269,36 @@ and special_comment = parse
   | eof
       {
         failwith "Unterminated comment"
+      }
+
+(** The rest of a [{[ ... ]}] code block, where [@] does not start a tag. *)
+and code_pre = parse
+  | "]}"
+      {
+        add_string "]}";
+        Odoc_comments_global.nb_chars := !Odoc_comments_global.nb_chars + 2;
+        special_comment lexbuf
+      }
+
+  | "\\@"
+      {
+        add_char_string '@';
+        Odoc_comments_global.nb_chars := !Odoc_comments_global.nb_chars + 2;
+        code_pre lexbuf
+      }
+
+  | _
+      {
+        let c = (Lexing.lexeme_char lexbuf 0) in
+        add_char_string c;
+        if c = '\010' then incr line_number;
+        incr Odoc_comments_global.nb_chars;
+        code_pre lexbuf
+      }
+
+  | eof
+      {
+        failwith "Unterminated code block"
       }
 
 and special_comment_part2 = parse
@@ -372,7 +410,7 @@ and elements = parse
                T_CUSTOM s
       }
 
-  | ("\\@" | [^'@'])+
+  | ("\\@" | [^'@'] | code_block)+
       {
         Odoc_comments_global.nb_chars := !Odoc_comments_global.nb_chars + (String.length (Lexing.lexeme lexbuf));
         let s = Lexing.lexeme lexbuf in
