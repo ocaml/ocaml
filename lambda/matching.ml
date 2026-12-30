@@ -409,15 +409,17 @@ type matrix = pattern list list
 
 let add_omega_column pss = List.map (fun ps -> Patterns.omega :: ps) pss
 
-let rec rev_split_at n ps =
-  if n <= 0 then
-    ([], ps)
-  else
-    match ps with
-    | p :: rem ->
-        let left, right = rev_split_at (n - 1) rem in
-        (p :: left, right)
-    | _ -> assert false
+let rev_split_at n ps =
+  let rec aux acc n ps =
+    if n <= 0 then
+      (acc, ps)
+    else
+      match ps with
+      | p :: rem ->
+        aux (p :: acc) (n - 1) rem
+      | _ -> assert false
+  in
+  aux [] n ps
 
 exception NoMatch
 
@@ -2638,7 +2640,8 @@ let make_test_sequence loc fail tst lt_tst arg const_lambda_list =
       | Some fail -> do_tests_fail loc fail tst arg const_lambda_list
   and split_sequence const_lambda_list =
     let list1, list2 =
-      rev_split_at (List.length const_lambda_list / 2) const_lambda_list
+      Misc.Stdlib.List.split_at (List.length const_lambda_list / 2)
+        const_lambda_list
     in
     Lifthenelse
       ( Lprim (lt_tst, [ arg; lambda_of_const (fst (List.hd list2)) ], loc),
