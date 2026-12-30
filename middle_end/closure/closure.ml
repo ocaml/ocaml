@@ -694,6 +694,9 @@ type env = {
   cenv : closure_env;
   fenv : value_approximation V.Map.t;
   mutable_vars : V.Set.t;
+  (* Members of the [let rec] groups enclosing the term being closed, mapped to
+     the term that reads them out of their group's closure block. *)
+  letrec_env : ulambda V.Map.t;
 }
 
 (* Perform an inline expansion:
@@ -869,29 +872,35 @@ let excessive_function_nesting_depth = 5
 
 exception NotClosed
 
-let close_approx_var { fenv; cenv } id =
+(* A member of an enclosing [let rec] group, whose block is a variable in
+   scope, or the identifier itself when there is no such group. *)
+let letrec_access letrec_env id =
+  match V.Map.find_opt id letrec_env with
+  | Some subst -> subst
+  | None -> Uvar id
+
+let close_approx_var { fenv; cenv; letrec_env } id =
   let approx = try V.Map.find id fenv with Not_found -> Value_unknown in
   match approx with
     Value_const c -> make_const c
   | approx ->
-      match cenv with
-      | Not_in_closure -> Uvar id, approx
-      | In_closure { entries; env_param; env_pos } ->
-        let subst =
+      let subst =
+        match cenv with
+        | Not_in_closure -> letrec_access letrec_env id
+        | In_closure { entries; env_param; env_pos } ->
           match V.Map.find id entries with
           | Free_variable fv_pos ->
             Uprim(P.Pfield(fv_pos - env_pos, Pointer, Immutable),
                   [Uvar env_param], Debuginfo.none)
-          | Function fun_pos ->
-            Uoffset(Uvar env_param, fun_pos - env_pos)
-          | exception Not_found -> Uvar id
-        in
-        (subst, approx)
+          | Function fun_pos -> Uoffset(Uvar env_param, fun_pos - env_pos)
+          | exception Not_found -> letrec_access letrec_env id
+      in
+      (subst, approx)
 
 let close_var env id =
   let (ulam, _app) = close_approx_var env id in ulam
 
-let rec close ({ backend; fenv; cenv ; mutable_vars } as env) lam =
+let rec close ({ backend; fenv; cenv; mutable_vars; letrec_env } as env) lam =
   let module B = (val backend : Backend_intf.S) in
   match lam with
   | Lvar id ->
@@ -961,7 +970,8 @@ let rec close ({ backend; fenv; cenv ; mutable_vars } as env) lam =
         in
         let funct_var = V.create_local "funct" in
         let fenv = V.Map.add funct_var fapprox fenv in
-        let (new_fun, approx) = close { backend; fenv; cenv; mutable_vars }
+        let (new_fun, approx) =
+          close { backend; fenv; cenv; mutable_vars; letrec_env }
           (lfunction
              ~kind:Curried
              ~return:Pgenval
@@ -1022,12 +1032,14 @@ let rec close ({ backend; fenv; cenv ; mutable_vars } as env) lam =
       begin match alam with
         Value_const _
            when str = Alias || is_pure ulam ->
-         close { backend; fenv = (V.Map.add id alam fenv); cenv; mutable_vars }
+         close { backend; fenv = (V.Map.add id alam fenv); cenv; mutable_vars;
+               letrec_env }
            body
       | _ ->
          let (ubody, abody) =
            close
-             { backend; fenv = (V.Map.add id alam fenv); cenv; mutable_vars }
+             { backend; fenv = (V.Map.add id alam fenv); cenv; mutable_vars;
+               letrec_env }
              body
          in
          (Ulet(Immutable, kind, VP.create id, ulam, ubody), abody)
@@ -1044,17 +1056,15 @@ let rec close ({ backend; fenv; cenv ; mutable_vars } as env) lam =
         List.fold_right
           (fun (id, _pos, approx) fenv -> V.Map.add id approx fenv)
           infos fenv in
-      let (ubody, approx) =
-        close { backend; fenv = fenv_body; cenv; mutable_vars } body in
-      let sb =
+      let letrec_env =
         List.fold_right
-          (fun (id, pos, _approx) sb ->
-             V.Map.add id (Uoffset(Uvar clos_ident, pos)) sb)
-          infos V.Map.empty in
-      (Ulet(Immutable, Pgenval, VP.create clos_ident, clos,
-            substitute Debuginfo.none (backend, !Clflags.float_const_prop) sb
-              None ubody),
-       approx)
+          (fun (id, pos, _approx) letrec_env ->
+             V.Map.add id (Uoffset(Uvar clos_ident, pos)) letrec_env)
+          infos letrec_env in
+      let (ubody, approx) =
+        close { backend; fenv = fenv_body; cenv; mutable_vars; letrec_env }
+          body in
+      (Ulet(Immutable, Pgenval, VP.create clos_ident, clos, ubody), approx)
   (* Compile-time constants *)
   | Lprim(Pctconst c, [arg], loc) ->
       let cst f v =
@@ -1220,7 +1230,7 @@ and close_named env id = function
 
 (* Build a shared closure for a set of mutually recursive functions *)
 
-and close_functions { backend; fenv; cenv; mutable_vars } fun_defs =
+and close_functions { backend; fenv; cenv; mutable_vars; letrec_env } fun_defs =
   let fun_defs =
     (* Split functions with optional arguments and default values into
        a wrapper function (likely to be inlined) and an inner function
@@ -1318,7 +1328,9 @@ and close_functions { backend; fenv; cenv; mutable_vars } fun_defs =
       }
     in
     let (ubody, approx) =
-      close { backend; fenv = fenv_rec; cenv = cenv_body; mutable_vars } body
+      close { backend; fenv = fenv_rec; cenv = cenv_body; mutable_vars;
+              letrec_env = V.Map.empty }
+        body
     in
     if !useless_env && occurs_var env_param ubody then raise NotClosed;
     let fun_params =
@@ -1392,7 +1404,9 @@ and close_functions { backend; fenv; cenv; mutable_vars } fun_defs =
   let (clos, infos) = List.split clos_info_list in
   let fv = if !useless_env then [] else fv in
   (Uclosure(clos,
-            List.map (close_var { backend; fenv; cenv; mutable_vars }) fv),
+            List.map
+              (close_var { backend; fenv; cenv; mutable_vars; letrec_env })
+              fv),
    infos)
 
 (* Same, for one non-recursive function *)
@@ -1525,8 +1539,8 @@ let intro ~backend ~size lam =
   global_approx := Array.init size (fun i -> Value_global_field (id, i));
   Compilenv.set_global_approx(Value_tuple !global_approx);
   let (ulam, _approx) =
-    close { backend; fenv = V.Map.empty;
-            cenv = Not_in_closure; mutable_vars = V.Set.empty } lam
+    close { backend; fenv = V.Map.empty; cenv = Not_in_closure;
+            mutable_vars = V.Set.empty; letrec_env = V.Map.empty } lam
   in
   let opaque =
     !Clflags.opaque
