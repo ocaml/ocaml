@@ -50,7 +50,7 @@ let () =
       sub_2d orig 1 2047 3 47 |> Sys.opaque_identity
     in
     Gc.minor ();
-    ignore ba
+    ignore (Sys.opaque_identity ba)
   in
   Gc.full_major ();
   let collections n =

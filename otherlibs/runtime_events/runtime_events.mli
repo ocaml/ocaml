@@ -65,191 +65,199 @@
     very short running programs.
 *)
 
-(** The type for counter events emitted by the runtime. Counter events are used
-  to measure a quantity at a point in time or record the occurrence of an event.
-  In the latter case their value will be one.
+(** The type for counter events emitted by the runtime.
+  There are three kinds of counters:
+  - An absolute counter reports the current value of some variable at the
+    point in time when it is emitted.
+  - A relative counter reports an amount of some measure that accumulated
+    since the last time it was emitted.
+  - An event "counter" is not really a counter: it records the occurence
+    of some event at the point where it is emitted. Its value is always 1.
 
   Block sizes reported by these counters, in {b words} or {b bytes}, include
   the header words. *)
 type runtime_counter =
 | EV_C_FORCE_MINOR_ALLOC_SMALL
 (**
-Triggering of a minor collection due to a full minor heap.
+Event: a minor collection is triggered due to a full minor heap.
 @since 5.0
 *)
 | EV_C_FORCE_MINOR_MAKE_VECT
 (**
-Triggering of a minor collection due to Array.make.
+Event: a minor collection is triggered due to Array.make.
 @since 5.0
 *)
 | EV_C_FORCE_MINOR_SET_MINOR_HEAP_SIZE
 (**
-Triggering of a minor collection due to Gc.minor_heap_size.
+Event: a minor collection is triggered due to a change of Gc.minor_heap_size.
 @since 5.0
 *)
 | EV_C_FORCE_MINOR_MEMPROF
 (**
-Triggering of a minor collection during memprof young sampling.
+Event: a minor collection is triggered during memprof young sampling.
 @since 5.3
 *)
 | EV_C_MINOR_PROMOTED
 (**
-Total {b bytes} promoted from the minor heap of this Domain to the major heap
-in the last minor collection.
+Relative counter: {b bytes} promoted from the minor heap of this Domain
+to the major heap in the last minor collection.
 @since 5.0
 *)
 | EV_C_MINOR_ALLOCATED
 (**
-Total {b bytes} allocated in the minor heap of this Domain in the
-last minor collection.
+Relative counter: {b bytes} allocated in the minor heap of this Domain
+since the previous minor collection.
 @since 5.0
 *)
 | EV_C_REQUEST_MAJOR_ALLOC_SHR
 (**
-Major slice requested due to allocation in major heap.
+Event: major slice requested due to allocations in the major heap.
 @since 5.0
 *)
 | EV_C_REQUEST_MAJOR_ADJUST_GC_SPEED
 (**
-Major slice requested by [caml_adjust_gc_speed].
+Event: major slice requested by [caml_adjust_gc_speed].
 @since 5.0
 *)
 | EV_C_REQUEST_MINOR_REALLOC_REF_TABLE
 (**
-Triggering of a minor collection due to ref table reallocation.
+Event: a minor collection is triggered due to ref table reallocation.
 @since 5.0
 *)
 | EV_C_REQUEST_MINOR_REALLOC_EPHE_REF_TABLE
 (**
-Triggering of a minor collection due to ephe_ref table reallocation.
+Event: a minor collection is triggered due to ephe_ref table reallocation.
 @since 5.0
 *)
 | EV_C_REQUEST_MINOR_REALLOC_CUSTOM_TABLE
 (**
-Triggering of a minor collection due to custom table reallocation.
+Event: a minor collection is triggered due to custom table reallocation.
 @since 5.0
 *)
 | EV_C_MAJOR_HEAP_POOL_WORDS
 (**
-Total {b words} in a Domain's major heap pools. This is the sum of
-unallocated and live words in each pool.
+Absolute counter: total {b words} in a Domain's major heap pools.
+This is the sum of unallocated and live words in each pool.
 @since 5.1 *)
 | EV_C_MAJOR_HEAP_POOL_LIVE_WORDS
 (**
-Current live {b words} in a Domain's major heap pools.
+Absolute counter: current live {b words} in a Domain's major heap pools.
 @since 5.1 *)
 | EV_C_MAJOR_HEAP_LARGE_WORDS
 (**
-Total {b words} of a Domain's major heap large allocations.
+Absolute counter: total {b words} of a Domain's major heap large allocations.
 A large allocation is an allocation larger than the largest sized pool.
 @since 5.1 *)
 | EV_C_MAJOR_HEAP_POOL_FRAG_WORDS
 (**
-Words in a Domain's major heap pools lost to fragmentation. This is due to
-there not being a pool with the exact size of an allocation and a larger sized
-pool needing to be used.
+Absolute counter: words in a Domain's major heap pools lost to fragmentation.
+This is due to there not being a pool with the exact size of an allocation
+and a larger sized pool needing to be used.
 @since 5.1 *)
 | EV_C_MAJOR_HEAP_POOL_LIVE_BLOCKS
 (**
-Live blocks of a Domain's major heap pools.
+Absolute counter: live blocks of a Domain's major heap pools.
 @since 5.1 *)
 | EV_C_MAJOR_HEAP_LARGE_BLOCKS
 (**
-Live blocks of a Domain's major heap large allocations.
+Absolute counter: live blocks of a Domain's major heap large allocations.
 @since 5.1 *)
 | EV_C_MAJOR_HEAP_WORDS
 (**
-Major heap size in {b words} of a Domain.
+Absolute counter: major heap size in {b words} of a Domain.
 @since 5.3 *)
-| EV_C_MAJOR_ALLOCATED_WORDS
-(**
-Allocations to the major heap of this Domain in {b words}, since the last major
-slice, including words promoted from the minor heap.
-@since 5.3
-*)
-| EV_C_MAJOR_ALLOCATED_WORK
-(**
-The amount of major GC {b work} needing to be done as a result of allocations to
-the major heap of this Domain in {b words}, since the last major slice.
-@since 5.3
-*)
-| EV_C_MAJOR_DEPENDENT_WORK
-(**
-The amount of major GC {b work} needing to be done as a result of dependent
-allocations to the major heap of this Domain in {b words}, since the last major
-slice. Dependent memory is non-heap memory that depends on heap memory being
-collected in order to be freed.
-@since 5.3
-*)
-| EV_C_MAJOR_EXTRA_WORK
-(**
-The amount of major GC {b work} needing to be done as a result of extra
-non-memory resources that are dependent on heap memory being collected in order
-to be freed.
-@since 5.3
-*)
-| EV_C_MAJOR_WORK_COUNTER
-(**
-The global amount of major GC {b work} done by all domains since the program
-began.
-@since 5.3
-*)
-| EV_C_MAJOR_ALLOC_COUNTER
-(**
-The global amount of major GC {b work} required by allocation and other
-resource use in all domains since the program began.
-@since 5.3
-*)
-| EV_C_MAJOR_SLICE_TARGET
-(**
-The target amount of global {b work} that should be done by all domains at the
-end of the major slice (see EV_C_MAJOR_WORK_COUNTER).
-@since 5.3
-*)
-| EV_C_MAJOR_SLICE_BUDGET
-(**
-The budget in {b work} that a domain has to do during the major slice.
-@since 5.3
- *)
+| EV_C_MAJOR_ALLOCATED_WORDS_ON_HEAP
+  (**
+  Relative counter: allocations to the major heap of this Domain in {b words},
+  since the last major slice, including words promoted from the minor heap.
+  @since 5.7
+  *)
+| EV_C_MAJOR_ALLOCATED_WORDS_OFF_HEAP
+  (**
+  Relative_counter: off-heap allocations linked to the major heap of this
+  Domain in {b words}, since the last major slice, including words promoted
+  from the minor heap.
+  @since 5.7
+  *)
+| EV_C_MAJOR_WORK_AWU
+  (**
+  Absolute counter: the global amount of major GC {b work} done by all
+  domains since the program began, minus any renormalizations.
+  @since 5.7
+  *)
+| EV_C_MAJOR_ALLOC_AWU
+  (**
+  Absolute counter: the global amount of major GC {b work} required by
+  allocation and other resource use in all domains since the program began,
+  minus any renormalizations.
+  @since 5.7
+  *)
+| EV_C_MAJOR_SLICE_TARGET_AWU
+  (**
+  Absolute counter: the minimum amount of global {b work} that should be done
+  by all domains before the end of the major slice (see EV_C_MAJOR_WORK_AWU).
+  @since 5.7
+  *)
+| EV_C_MAJOR_SLICE_BUDGET_AWU
+  (**
+  Absolute counter: the minimum amount of {b work} that a domain has to
+  do during the major slice.
+  @since 5.7
+  *)
+| EV_C_MAJOR_RENORMALIZE_COUNTERS
+  (**
+  Event: the counters EV_C_MAJOR_WORK_AWU and EV_C_MAJOR_ALLOC_AWU
+  were shifted downward by 1e12 to prevent them from getting too large
+  and losing precision. Note: this happens between slices, at a time when
+  EV_C_MAJOR_SLICE_TARGET_AWU is not used.
+  @since 5.7
+  *)
 | EV_C_MINOR_ALLOCATED_WORDS
 (**
-Total {b words} allocated in the minor heap of this Domain in the
-last minor collection.
+Relative counter: total {b words} allocated in the minor heap of this
+domain in the last minor collection.
 @since 5.5
 *)
 | EV_C_MINOR_PROMOTED_WORDS
 (**
-Total {b words} promoted from the minor heap of this Domain to the major heap
-in the last minor collection.
+Relative counter: total {b words} promoted from the minor heap of this
+domain to the major heap in the last minor collection.
 @since 5.5
 *)
-| EV_C_MAJOR_DIRECT_ALLOCATED_WORDS
+| EV_C_MAJOR_DIRECT_ALLOCATED_AWU
 (**
-Direct allocations to the major heap of this Domain in {b words}, since the
-last major slice. This excludes words promoted from the minor heap, which are
-counted in EV_C_MAJOR_ALLOCATED_WORDS.
-@since 5.6
+Relative counter: direct allocations to/for the major heap of this domain,
+in allocation work units, since the last major slice. This excludes words
+promoted from the minor heap, which are counted in
+EV_C_MAJOR_ALLOCATED_WORDS_*.
+@since 5.7
 *)
-| EV_C_MAJOR_SUSPENDED_ALLOCATED_WORDS
+| EV_C_MAJOR_SUSPENDED_AWU
 (**
-Allocations of this Domain in {b words} that were suspended during a GC
-ramp-up phase, since the last major slice. The major slice paces against
-EV_C_MAJOR_ALLOCATED_WORDS less this counter plus
-EV_C_MAJOR_RESUMED_ALLOCATED_WORDS. Zero outside a ramp-up phase.
-@since 5.6
+Relative counter: allocations of this domain, in allocation work units,
+that were suspended during a GC ramp-up phase, since the last major slice.
+The major slice paces against EV_C_MAJOR_ALLOCATED_WORDS_* less this
+counter plus EV_C_MAJOR_RESUMED_ALLOCATED_AWU. Zero outside a ramp-up phase.
+@since 5.7
 *)
-| EV_C_MAJOR_RESUMED_ALLOCATED_WORDS
+| EV_C_MAJOR_RESUMED_AWU
 (**
-Allocations of this Domain in {b words} returned by Gc.ramp_down since the
-last major slice. Work suspended during a ramp-up phase and never resumed is
-never collected against.
-@since 5.6
+Relative counter: allocations of this domain, in allocation work units,
+resumed by Gc.ramp_down since the last major slice. Work suspended during
+a ramp-up phase and never resumed is never collected against.
+@since 5.7
 *)
 | EV_C_MAJOR_SLICE_SWEEP_WORK
 (**
 Words of sweeping work performed by this Domain in the major slice that
 is ending, excluding ephemeron sweeping. Only emitted if non-zero.
 @since 5.6
+*)
+| EV_C_MAJOR_SLICE_IDLE_WORK
+(**
+Words of idle work "performed" by this Domain in the major slice that
+is ending. Only emitted if non-zero.
+@since 5.7
 *)
 | EV_C_MAJOR_SLICE_MARK_WORK
 (**
@@ -311,6 +319,11 @@ Event spanning any major GC work.
 (**
 Event spanning the sweeping work of a major GC.
 @since 5.0
+*)
+| EV_MAJOR_IDLE
+(**
+Event spanning the idle "work" of a major GC.
+@since 5.7
 *)
 | EV_MAJOR_MARK_ROOTS
 (**
@@ -380,7 +393,7 @@ usually a stop-the-world request.
 *)
 | EV_MAJOR_EPHE_MARK
 (**
-Event spanning the marking of ephemeron tables in a major GC.
+Event spanning the ephemeron marking phase in a major GC.
 @since 5.0
 *)
 | EV_MAJOR_EPHE_SWEEP
