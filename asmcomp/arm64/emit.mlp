@@ -279,17 +279,27 @@ let emit_stack_adjustment n =
    before a return or tail call *)
 let output_epilogue env f =
   let n = frame_size env in
-  if n > 0 then
-    emit_stack_adjustment n;
   if env.f.fun_frame_required then
     if fp then (
-      `	ldp	x29, x30, [sp, #-16]\n`;
+      emit_stack_adjustment (n - 16);
+      `	ldp	x29, x30, [sp], #16\n`;
+      cfi_adjust_cfa_offset (-16);
+      cfi_restore ~reg:29;
+      cfi_restore ~reg:30
     ) else (
-      `	ldr	x30, [sp, #-8]\n`;
-    );
+      `	ldr	x30, [sp, #{emit_int (n-8)}]\n`;
+      cfi_restore ~reg:30;
+      emit_stack_adjustment n
+    )
+  else if n > 0 then
+    emit_stack_adjustment n;
   f();
-  (* reset CFA back because function body may continue *)
-  if n > 0 then cfi_adjust_cfa_offset n
+  (* reset CFA and saved registers because function body may continue *)
+  if n > 0 then cfi_adjust_cfa_offset n;
+  if env.f.fun_frame_required then begin
+    if fp then cfi_offset ~reg:29 (* frame pointer *) ~offset:(-16);
+    cfi_offset ~reg:30 (* return address *) ~offset:(-8)
+  end
 
 (* Output add-immediate / sub-immediate / cmp-immediate instructions *)
 
@@ -445,14 +455,16 @@ module Size = struct
 
   let prologue_size f =
     let stk = initial_stack_offset f in
-    (if stk > 0 then stack_adj_size (-stk) else 0)
+    let adj = if f.fun_frame_required && fp then stk - 16 else stk in
+    (if adj > 0 then stack_adj_size (-adj) else 0)
     + (if f.fun_frame_required
        then if fp then 1 + addsub_size (stk - 16) else 1
        else 0)
 
   let epilogue_size f =
     let stk = initial_stack_offset f in
-    (if stk > 0 then stack_adj_size stk else 0) +
+    let adj = if f.fun_frame_required && fp then stk - 16 else stk in
+    (if adj > 0 then stack_adj_size adj else 0) +
     (if f.fun_frame_required then 1 else 0) +
     1
 
@@ -753,19 +765,19 @@ let emit_instr env i =
       let n = frame_size env in
       if env.f.fun_frame_required then begin
           if fp then (
-            `	stp	x29, x30, [sp, #-16]\n`;
+            `	stp	x29, x30, [sp, #-16]!\n`;
+            cfi_adjust_cfa_offset 16;
             cfi_offset ~reg:29 (* frame pointer *) ~offset:(-16);
-            cfi_offset ~reg:30 (* return address *) ~offset:(-8)
+            cfi_offset ~reg:30 (* return address *) ~offset:(-8);
+            emit_stack_adjustment (-(n - 16));
+            emit_addimm_gen "x29" "sp" (n - 16)
           ) else (
-            `	str	x30, [sp, #-8]\n`;
+            emit_stack_adjustment (-n);
+            `	str	x30, [sp, #{emit_int (n-8)}]\n`;
             cfi_offset ~reg:30 (* return address *) ~offset:(-8)
           );
-      end;
-      if n > 0 then begin
-          emit_stack_adjustment (-n);
-          if env.f.fun_frame_required && fp then
-            emit_addimm_gen "x29" "sp" (n - 16)
-      end
+      end else if n > 0 then
+          emit_stack_adjustment (-n)
     | Lop(Imove | Ispill | Ireload) ->
         let src = i.arg.(0) and dst = i.res.(0) in
         if src.loc <> dst.loc then begin
