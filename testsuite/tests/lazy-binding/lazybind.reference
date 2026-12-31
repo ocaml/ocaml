@@ -1,0 +1,4 @@
+regs: same
+stack: sum=308
+args: sum=1645
+effect: result=48

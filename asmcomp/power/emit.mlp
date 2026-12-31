@@ -350,10 +350,19 @@ let emit_free_frame env =
     emit_addi_inplace 1 n
   end
 
-(* Emit a "bl" instruction to a given symbol *)
+(* Emit a "bl" instruction to a given symbol, for calls made on the C stack *)
 
 let emit_call s =
   `	bl	{emit_symbol s}\n`
+
+(* Call a symbol through its TOC entry, filled at load time, with its address
+   in r12 as ELFv2 requires.  Calls to a symbol made on an OCaml stack use it:
+   a PLT call stub may run the dynamic linker's resolver there. *)
+
+let emit_call_toc s =
+  emit_tocload emit_gpr 12 (TocSym s);
+  `	mtctr	12\n`;
+  `	bctrl\n`
 
 (* Add a nop after a "bl" call for ELF64 *)
 
@@ -519,7 +528,7 @@ module BR = Branch_relaxation.Make (struct
     | Lop(Iconst_float _) -> tocload_size
     | Lop(Iconst_symbol _) -> tocload_size
     | Lop(Icall_ind) -> 4 + if_large 1
-    | Lop(Icall_imm _) -> 3 + if_large 1
+    | Lop(Icall_imm _) -> tocload_size + 3 + if_large 1
     | Lop(Itailcall_ind) -> 6 + fp_save + if_large 3
     | Lop(Itailcall_imm { func; _ }) ->
         if func = f.fun_name
@@ -527,8 +536,9 @@ module BR = Branch_relaxation.Make (struct
         else 6 + tocload_size + fp_save + if_large 3
     | Lop(Iextcall { alloc; stack_ofs; _}) ->
         if stack_ofs > 0
-        then tocload_size + 4 + (if is_immediate stack_ofs then 0 else 1)
-        else if alloc then tocload_size + 2
+        then 2 * tocload_size + 4 + (if is_immediate stack_ofs then 0 else 1)
+             + if_large 1
+        else if alloc then 2 * tocload_size + 3 + if_large 1
         else 5 + (if fp then 3 else 0)  (* ld+stdu+addi for fp support *)
     | Lop(Istackoffset n) ->
         if fp && n > 0 then 3 + if_large 4 else 1 + if_large 1
@@ -583,7 +593,7 @@ module BR = Branch_relaxation.Make (struct
     | Ladjust_trap_depth _ -> 0
     | Lpushtrap _ -> (if fp then 6 else 4) + tocload_size
     | Lpoptrap -> 2
-    | Lraise (Lambda.Raise_regular | Lambda.Raise_reraise) -> 2
+    | Lraise (Lambda.Raise_regular | Lambda.Raise_reraise) -> tocload_size + 2
     | Lraise Lambda.Raise_notrace -> 5
 
   let relax_allocation ~num_bytes:bytes ~dbginfo =
@@ -671,16 +681,15 @@ let bound_error_label env dbg =
   end
 
 let emit_call_bound_error bd =
-  `{emit_label bd.bd_lbl}:`;  emit_call "caml_ml_array_bound_error";
-  `{emit_label bd.bd_frame}:`; emit_call_nop()
+  `{emit_label bd.bd_lbl}:\n`; emit_call_toc "caml_ml_array_bound_error";
+  `{emit_label bd.bd_frame}:\n`
 
 let emit_call_bound_errors env =
   List.iter emit_call_bound_error env.bound_error_sites;
   match env.bound_error_call with
   | None -> ()
   | Some lbl ->
-    `{emit_label lbl}:`; emit_call "caml_ml_array_bound_error";
-    emit_call_nop()
+    `{emit_label lbl}:\n`; emit_call_toc "caml_ml_array_bound_error"
 
 (* Output the assembly code for an instruction *)
 
@@ -766,26 +775,9 @@ let emit_instr env i =
         record_frame env i.live (Dbg_other i.dbg);
         emit_reload_toc env
     | Lop(Icall_imm { func; }) ->
-        (* For PPC64, we cannot just emit a "bl s; nop" sequence, because
-           of the following scenario:
-              - current function f1 calls f2 that has the same TOC
-              - f2 tailcalls f3 that has a different TOC
-           Because f1 and f2 have the same TOC, the linker inserted no
-           code in f1 to save and restore r2 around the call to f2.
-           Because f2 tailcalls f3, r2 will not be restored to f2's TOC
-           when f3 returns.  So, we're back into f1, with the wrong TOC in r2.
-           We have two options:
-             1- Turn the call into an indirect call, like we do for
-                Itailcall_imm.  Cost: 6 instructions.
-             2- Follow the "bl" with an instruction to restore r2
-                explicitly.  If the called function has a different TOC,
-                this instruction is redundant with those inserted
-                by the linker, but this is harmless.
-                Cost: 3 instructions if same TOC, 7 if different TOC.
-           Let's try option 2. *)
-        emit_call func;
+        (* The callee may leave another TOC in r2 *)
+        emit_call_toc func;
         record_frame env i.live (Dbg_other i.dbg);
-        `	nop\n`;
         emit_reload_toc env
     | Lop(Itailcall_ind) ->
         `	mtctr	{emit_reg i.arg.(0)}\n`;
@@ -814,14 +806,14 @@ let emit_instr env i =
           emit_tocload emit_gpr 25 (TocSym func);
           emit_li 24 stack_ofs;
              (* size in bytes of stack area containing the arguments *)
-          emit_call "caml_c_call_stack_args";
+          emit_call_toc "caml_c_call_stack_args";
           record_frame env i.live (Dbg_other i.dbg);
-          `	nop\n`
+          emit_reload_toc env
         end else if alloc then begin
           emit_tocload emit_gpr 25 (TocSym func);
-          emit_call "caml_c_call";
+          emit_call_toc "caml_c_call";
           record_frame env i.live (Dbg_other i.dbg);
-          `	nop\n`
+          emit_reload_toc env
         end else begin
           (* Save OCaml stack pointer in a callee-save register *)
           `	mr	28, 1\n`;
@@ -1163,13 +1155,11 @@ let emit_instr env i =
     | Lraise k ->
         begin match k with
         | Lambda.Raise_regular ->
-            emit_call "caml_raise_exn";
-            record_frame env Reg.Set.empty (Dbg_raise i.dbg);
-            emit_call_nop()
+            emit_call_toc "caml_raise_exn";
+            record_frame env Reg.Set.empty (Dbg_raise i.dbg)
         | Lambda.Raise_reraise ->
-            emit_call "caml_reraise_exn";
-            record_frame env Reg.Set.empty (Dbg_raise i.dbg);
-            emit_call_nop()
+            emit_call_toc "caml_reraise_exn";
+            record_frame env Reg.Set.empty (Dbg_raise i.dbg)
         | Lambda.Raise_notrace ->
             `	ld	0, 8(29)\n`;
             `	addi	1, 29, {emit_int (trap_size - reserved_stack_space)}\n`;
@@ -1204,14 +1194,11 @@ let max_out_of_line_code_offset fundecl =
     | Lop (Ispecific (Icheckbound_imm_far _)) -> assert false
     | _ -> num_checkbounds count instr.next in
   let num_chk = num_checkbounds 0 fundecl.fun_body in
-  (* This is what the end of the function looks like:
-        - offset 0: call GC point  (5 insn)
-        - offset 5: first (or only if not !Clflags.debug) call bound error
-                    (2 insns)
-        - offsets 7, 9, .. : second, third, ..., call bound error
-                    (2 insns each) *)
+  (* An upper bound on the offset of the last bound error call: the GC call
+     point (5 insns, if any) comes first, then the bound error calls (4 insns
+     each; only one unless !Clflags.debug). *)
   if num_chk = 0 then 0
-  else if !Clflags.debug then 5 + (num_chk - 1) * 2
+  else if !Clflags.debug then 5 + (num_chk - 1) * 4
   else 5
 
 (* Emission of a function declaration *)
@@ -1239,8 +1226,10 @@ let fundecl fundecl =
     (* The size is passed in a register normally not used for param passing *)
     `{emit_label overflow}:	mflr	28\n`;
     emit_li 27 (Config.stack_threshold + max_frame_size / 8);
-    emit_call "caml_call_realloc_stack";
-    emit_call_nop ();
+    (* The callee may change r2: keep it in the caller's TOC save slot *)
+    `	std	2, 24(1)\n`;
+    emit_call_toc "caml_call_realloc_stack";
+    `	ld	2, 24(1)\n`;
     `	mtlr	28\n`;
     `	b	{emit_label ret}\n`;
     handle_overflow := Some(overflow, ret)

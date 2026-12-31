@@ -46,21 +46,23 @@ let slot_offset env loc cls =
 
 (* Output function call *)
 
-let emit_call s =
+(* Calls made on the C stack may go through the PLT. *)
+let emit_call_plt s =
   if !Clflags.pic_code then
    `	brasl	%r14, {emit_symbol s}@PLT\n`
   else
    `	brasl	%r14, {emit_symbol s}\n`
 
-(* GOT-indirect call for runtime glue only -- avoids PLT lazy binding
-   trampoline which corrupts the heap when r15 points at the OCaml
-   fiber stack instead of a C stack frame (see #13693). *)
+(* Calls and tail calls made on an OCaml stack load their target from the GOT,
+   with or without -fPIC: a PLT's lazy binding trampoline expects a C stack
+   frame at r15 and corrupts the OCaml stack (see #13693). *)
 let emit_call_got s =
-  if !Clflags.pic_code then begin
-   `	lgrl	%r1, {emit_symbol s}@GOT\n`;
-   `	basr	%r14, %r1\n`
-  end else
-   `	brasl	%r14, {emit_symbol s}\n`
+  `	lgrl	%r1, {emit_symbol s}@GOT\n`;
+  `	basr	%r14, %r1\n`
+
+let emit_tailcall_got s =
+  `	lgrl	%r1, {emit_symbol s}@GOT\n`;
+  `	br	%r1\n`
 
 (* Output a label *)
 
@@ -345,7 +347,7 @@ let emit_instr env i =
         `{record_frame env i.live (Dbg_other i.dbg)}\n`
 
     | Lop(Icall_imm { func; }) ->
-        emit_call func;
+        emit_call_got func;
         `{record_frame env i.live (Dbg_other i.dbg)}\n`
     | Lop(Itailcall_ind) ->
         let n = frame_size env in
@@ -361,10 +363,7 @@ let emit_instr env i =
           if env.f.fun_frame_required then
             `	lg	%r14, {emit_int(n - size_addr)}(%r15)\n`;
           emit_stack_adjust (-n);
-          if !Clflags.pic_code then
-            `	brcl	15, {emit_symbol func}@PLT\n`
-          else
-            `	brcl	15, {emit_symbol func}\n`
+          emit_tailcall_got func
         end
 
     | Lop(Iextcall {func; alloc; stack_ofs}) ->
@@ -385,7 +384,7 @@ let emit_instr env i =
           cfi_def_cfa_register ~reg:12;
           let offset = Domainstate.(idx_of_field Domain_c_stack) * 8 in
           `	lg	%r15, {emit_int offset}(%r10)\n`;
-          emit_call func;
+          emit_call_plt func;
           `	lgr	%r15, %r12\n`;
           cfi_restore_state ()
         end

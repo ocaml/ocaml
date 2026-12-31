@@ -1895,6 +1895,16 @@ all other object files linked with it should also be compiled with
 "-lm" and "-ldl", depending on your OS and C compiler.
 \end{itemize}
 
+When the OCaml code ends up in a shared library, or uses the runtime's
+shared library, it does not require the dynamic linker to bind symbols when
+the object is loaded: outside Windows, the calls to named functions that
+code produced by "ocamlopt" makes while running on an OCaml stack do not go
+through a lazily bound stub. An exception is a C file compiled without
+"-fPIC" that takes the address of a runtime entry point, such as
+"caml_call_gc", and is linked into an executable that is not
+position-independent. Linking with "-Wl,-z,now" is good hardening, but not
+required for OCaml code.
+
 \paragraph{Stack backtraces.}  When OCaml bytecode produced by
 "ocamlc -g" is embedded in a C program, no debugging information is
 included, and therefore it is impossible to print stack backtraces on

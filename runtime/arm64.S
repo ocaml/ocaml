@@ -80,6 +80,10 @@
 #define L(lbl) .L##lbl
 #endif
 
+/* ADDRGLOBAL loads the address of a symbol, from the GOT in PIC code.
+   Branches made on an OCaml stack use it with br, so that no lazy binding
+   stub runs the dynamic linker's resolver on that stack. */
+
 #if defined(SYS_macosx)
 
 #define ADDRGLOBAL(reg,symb) ADDRGLOBAL reg, symb
@@ -519,7 +523,8 @@ FUNCTION(caml_call_realloc_stack)
         LEAVE_FUNCTION
         add     sp, sp, 16 /* pop argument */
         ADDRGLOBAL(x0, caml_exn_Stack_overflow)
-        b       G(caml_raise_exn)
+        ADDRGLOBAL(TMP, caml_raise_exn)
+        br      TMP
         CFI_ENDPROC
 END_FUNCTION(caml_call_realloc_stack)
 
@@ -952,7 +957,8 @@ FUNCTION(caml_raise_exception)
 #endif
     /* Restore frame and link on return to OCaml */
         LEAVE_FUNCTION
-        b       G(caml_raise_exn)
+        ADDRGLOBAL(TMP, caml_raise_exn)
+        br      TMP
         CFI_ENDPROC
 END_FUNCTION(caml_raise_exception)
 
@@ -1114,7 +1120,8 @@ L(do_perform):
         str     x3, [x1] /* Update continuation with the new cont_tail */
         str     x4, Handler_parent(x9) /* Connect new cont_tail to cont_head */
         ldr     x2, Handler_effect(x9) /* x2 := effect handler */
-        b       G(caml_apply2)
+        ADDRGLOBAL(TMP, caml_apply2)
+        br      TMP
 1:
     /*  No parent stack. Switch back to original performer before raising
         Effect.Unhandled. */
@@ -1135,7 +1142,8 @@ L(do_perform):
         TSAN_RESTORE_CALLER_REGS
 #endif
         ADDRGLOBAL(ADDITIONAL_ARG, caml_raise_unhandled_effect)
-        b       G(caml_c_call)
+        ADDRGLOBAL(TMP, caml_c_call)
+        br      TMP
         CFI_ENDPROC
 END_FUNCTION(caml_perform)
 
@@ -1208,7 +1216,8 @@ FUNCTION(caml_resume)
         mov     x0, x2
         br      x4
 1:      ADDRGLOBAL(ADDITIONAL_ARG, caml_raise_continuation_already_resumed)
-        b       G(caml_c_call)
+        ADDRGLOBAL(TMP, caml_c_call)
+        br      TMP
         CFI_ENDPROC
 END_FUNCTION(caml_resume)
 
@@ -1315,7 +1324,8 @@ FUNCTION(caml_ml_array_bound_error)
     /* Load address of [caml_array_bound_error_asm] in ADDITIONAL_ARG */
         ADDRGLOBAL(ADDITIONAL_ARG, caml_array_bound_error_asm)
     /* Call that function */
-        b       G(caml_c_call)
+        ADDRGLOBAL(TMP, caml_c_call)
+        br      TMP
         CFI_ENDPROC
 END_FUNCTION(caml_ml_array_bound_error)
 

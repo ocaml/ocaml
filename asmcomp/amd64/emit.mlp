@@ -139,14 +139,17 @@ let mem__imp s =
   let imp_s = get_imp_symbol s in
   mem64_rip QWORD (emit_symbol imp_s)
 
-let rel_plt s =
-  if windows && !Clflags.dlcode then mem__imp s
-  else
-    sym (if use_plt then emit_symbol s ^ "@PLT" else emit_symbol s)
+(* Outside Windows, calls load their target from the GOT, which is filled at
+   load time: a PLT or lazy binding stub may run the dynamic linker's
+   resolver on the OCaml stack. *)
+let call_target s =
+  if windows then
+    if !Clflags.dlcode then mem__imp s else sym (emit_symbol s)
+  else mem64_rip QWORD (emit_symbol s ^ "@GOTPCREL")
 
-let emit_call s = I.call (rel_plt s)
+let emit_call s = I.call (call_target s)
 
-let emit_jump s = I.jmp (rel_plt s)
+let emit_jump s = I.jmp (call_target s)
 
 let load_symbol_addr s arg =
   if !Clflags.dlcode then

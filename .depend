@@ -4443,7 +4443,6 @@ asmcomp/proc.cmo : \
     asmcomp/mach.cmi \
     utils/config.cmi \
     asmcomp/cmm.cmi \
-    utils/clflags.cmi \
     utils/ccomp.cmi \
     asmcomp/arch.cmi \
     asmcomp/proc.cmi
@@ -4453,7 +4452,6 @@ asmcomp/proc.cmx : \
     asmcomp/mach.cmx \
     utils/config.cmx \
     asmcomp/cmm.cmx \
-    utils/clflags.cmx \
     utils/ccomp.cmx \
     asmcomp/arch.cmx \
     asmcomp/proc.cmi

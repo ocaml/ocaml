@@ -55,9 +55,9 @@ open Mach
     - t1 is used by the code generator, so not available for register
       allocation.
 
-    - t0-t6 may be used by PLT stubs, so should not be used to pass
-      arguments and may be clobbered by [Ialloc] in the presence of dynamic
-      linking.
+    - t0-t6 do not pass OCaml function arguments. Calls to noalloc C
+      functions may go through PLT stubs, which may clobber them. [Ialloc]
+      and [Ipoll] reach the runtime through the GOT, in t1.
 *)
 
 let fp = Config.with_frame_pointers
@@ -245,9 +245,7 @@ let destroyed_at_c_noalloc_call =
      117; 128; 129; 130; 131])
 
 let destroyed_at_alloc =
-  (* t0-t6 are used for PLT stubs *)
-  if !Clflags.dlcode then Array.map phys_reg [|16; 17; 18; 19; 20|]
-  else [| phys_reg 16 |] (* t2 is used to pass the argument to caml_allocN *)
+  [| phys_reg 16 |] (* t2 is used to pass the argument to caml_allocN *)
 
 let destroyed_at_oper = function
   | Iop(Icall_ind | Icall_imm _) -> all_phys_regs
