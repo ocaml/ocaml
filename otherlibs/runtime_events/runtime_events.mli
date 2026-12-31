@@ -787,7 +787,11 @@ val create_cursor : (string * int) option -> cursor
    external process to monitor. *)
 
 val free_cursor : cursor -> unit
-(** Free a previously created runtime_events cursor. *)
+(** Free a previously created runtime_events cursor.
+
+    @raise Failure if the cursor was already closed
+    @before 5.7 {!Failure} was not raised
+*)
 
 val read_poll : cursor -> Callbacks.t -> int option -> int
 (** [read_poll cursor callbacks max_option] calls the corresponding functions
