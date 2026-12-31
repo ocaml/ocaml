@@ -584,12 +584,12 @@ let rec expression : Typedtree.expression -> term_judg =
       (fun mode ->
         let pat_envs, pat_modes =
           List.split (List.map (fun c -> case c mode) cases) in
-        let env_e = expression e (List.fold_left Mode.join Ignore pat_modes) in
         let eff_envs, eff_modes =
           List.split (List.map (fun c -> case c mode) eff_cases) in
-        let eff_e = expression e (List.fold_left Mode.join Ignore eff_modes) in
-        Env.join_list
-          ((Env.join_list (env_e :: pat_envs)) :: (eff_e :: eff_envs)))
+        let env_e =
+          expression e (List.fold_left Mode.join Ignore (pat_modes @ eff_modes))
+        in
+        Env.join_list (env_e :: pat_envs @ eff_envs))
     | Texp_for (_, _, low, high, _, body) ->
       (*
         G1 |- low: m[Dereference]
