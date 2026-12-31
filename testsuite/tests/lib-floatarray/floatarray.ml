@@ -685,3 +685,21 @@ end
 (* We run the same tests on [Float.Array] and [Array]. *)
 module T1 = Test (Flat_float_array)
 module T2 = Test (Float_array)
+
+external array_of_uniform_array : Obj.t -> Obj.t
+  = "caml_array_of_uniform_array"
+
+let () =
+  if Sys.word_size = 32
+     && Obj.tag (Obj.repr (Array.make 1 1.0)) = Obj.double_array_tag
+  then begin
+    let n = Sys.max_floatarray_length + 1 in
+    let block = Obj.new_block 0 n in
+    let boxed_float = Obj.repr 1.0 in
+    for i = 0 to n - 1 do
+      Obj.set_field block i boxed_float
+    done;
+    match array_of_uniform_array block with
+    | _ -> assert false
+    | exception Invalid_argument msg -> assert (msg = "Array.make")
+  end
