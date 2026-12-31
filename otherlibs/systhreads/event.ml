@@ -56,6 +56,8 @@ let new_channel () =
 
 let masterlock = Mutex.create()
 
+external reraise : exn -> 'a = "%reraise"
+
 let do_aborts abort_env genev performed =
   if abort_env <> [] then begin
     if performed >= 0 then begin
@@ -82,15 +84,23 @@ let basic_sync abort_env genev =
     then false
     else bev.(i).poll() || poll_events (i+1) in
   Mutex.lock masterlock;
-  if not (poll_events 0) then begin
-    (* Suspend on all events *)
-    for i = 0 to Array.length bev - 1 do bev.(i).suspend() done;
-    (* Wait until the condition is signalled *)
-    Condition.wait condition masterlock;
-    (* PR#7013: protect against spurious wake-up *)
-    while !performed < 0 do Condition.wait condition masterlock done
+  begin match
+    if not (poll_events 0) then begin
+      (* Suspend on all events *)
+      for i = 0 to Array.length bev - 1 do bev.(i).suspend() done;
+      (* Wait until the condition is signalled *)
+      Condition.wait condition masterlock;
+      (* PR#7013: protect against spurious wake-up *)
+      while !performed < 0 do Condition.wait condition masterlock done
+    end
+  with
+  | () -> Mutex.unlock masterlock
+  | exception e ->
+    (* An asynchronous exception: cancel the communication offers *)
+    if !performed < 0 then performed := 0;
+    Mutex.unlock masterlock;
+    reraise e
   end;
-  Mutex.unlock masterlock;
   (* Extract the result *)
   if abort_env = [] then
     (* Preserve tail recursion *)
@@ -161,7 +171,13 @@ let basic_poll abort_env genev =
     then false
     else bev.(i).poll() || poll_events (i+1) in
   Mutex.lock masterlock;
-  let ready = poll_events 0 in
+  let ready =
+    match poll_events 0 with
+    | ready -> ready
+    | exception e ->
+      (* An asynchronous exception *)
+      Mutex.unlock masterlock; reraise e
+  in
   if ready then begin
     (* Extract the result *)
     Mutex.unlock masterlock;

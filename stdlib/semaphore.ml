@@ -21,6 +21,8 @@ type sem = {
   nonzero: Condition.t                  (* signaled when [v > 0] *)
 }
 
+external reraise : exn -> 'a = "%reraise"
+
 module Counting = struct
 
 type t = sem
@@ -42,9 +44,14 @@ let release s =
 
 let acquire s =
   Mutex.lock s.mut;
-  while s.v = 0 do Condition.wait s.nonzero s.mut done;
-  s.v <- s.v - 1;
-  Mutex.unlock s.mut
+  match while s.v = 0 do Condition.wait s.nonzero s.mut done with
+  | () -> s.v <- s.v - 1; Mutex.unlock s.mut
+  | exception e ->
+    (* An asynchronous exception. Pass on a wakeup that this thread may
+       have taken. *)
+    if s.v > 0 then Condition.signal s.nonzero;
+    Mutex.unlock s.mut;
+    reraise e
 
 let try_acquire s =
   Mutex.lock s.mut;
@@ -73,9 +80,14 @@ let release s =
 
 let acquire s =
   Mutex.lock s.mut;
-  while s.v = 0 do Condition.wait s.nonzero s.mut done;
-  s.v <- 0;
-  Mutex.unlock s.mut
+  match while s.v = 0 do Condition.wait s.nonzero s.mut done with
+  | () -> s.v <- 0; Mutex.unlock s.mut
+  | exception e ->
+    (* An asynchronous exception. Pass on a wakeup that this thread may
+       have taken. *)
+    if s.v > 0 then Condition.signal s.nonzero;
+    Mutex.unlock s.mut;
+    reraise e
 
 let try_acquire s =
   Mutex.lock s.mut;

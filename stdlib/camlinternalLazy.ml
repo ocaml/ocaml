@@ -40,42 +40,51 @@ external reset_to_lazy : Obj.t -> unit = "caml_lazy_reset_to_lazy" [@@noalloc]
 external update_to_forward : Obj.t -> unit =
   "caml_lazy_update_to_forward" [@@noalloc]
 
-(* Assumes [blk] is a block with tag forcing *)
+external reraise : exn -> 'a = "%reraise"
+
+(* The tag of [blk] may be other than [lazy_tag] due to concurrent forcing.
+   Bytecode checks for signals at every function call, so the update to
+   [forcing_tag] and the trap that undoes it are in the same function. *)
 let do_force_block blk =
   let b = Obj.repr blk in
-  let closure = (Obj.obj (Obj.field b 0) : unit -> 'arg) in
+  if update_to_forcing b <> 0 then raise Undefined;
+  let f = Obj.field b 0 in
+  let t = Obj.tag f in
+  (* Not a closure: the exception raised by an earlier force *)
+  if t <> Obj.closure_tag && t <> Obj.infix_tag then begin
+    reset_to_lazy b;
+    reraise (Obj.obj f : exn)
+  end;
   Obj.set_field b 0 (Obj.repr ()); (* Release the closure *)
-  try
-    let result = closure () in
+  match (Obj.obj f : unit -> 'arg) () with
+  | result ->
     Obj.set_field b 0 (Obj.repr result);
     update_to_forward b;
     result
-  with e ->
-    Obj.set_field b 0 (Obj.repr (fun () -> raise e));
+  | exception e ->
+    Obj.set_field b 0 (Obj.repr e);
     reset_to_lazy b;
     raise e
 
-(* Assumes [blk] is a block with tag forcing *)
+(* The tag of [blk] may be other than [lazy_tag] due to concurrent forcing. *)
 let do_force_val_block blk =
   let b = Obj.repr blk in
-  let closure = (Obj.obj (Obj.field b 0) : unit -> 'arg) in
+  if update_to_forcing b <> 0 then raise Undefined;
+  let f = Obj.field b 0 in
+  let t = Obj.tag f in
+  (* Not a closure: the exception raised by an earlier force *)
+  if t <> Obj.closure_tag && t <> Obj.infix_tag then begin
+    reset_to_lazy b;
+    reraise (Obj.obj f : exn)
+  end;
   Obj.set_field b 0 (Obj.repr ()); (* Release the closure *)
-  let result = closure () in
+  let result = (Obj.obj f : unit -> 'arg) () in
   Obj.set_field b 0 (Obj.repr result);
   update_to_forward b;
   result
 
-(* Called by [force_gen] *)
-let force_gen_lazy_block ~only_val (blk : 'arg lazy_t) =
-  (* We expect the tag to be [lazy_tag], but may be other tags due to
-     concurrent forcing of lazy values. *)
-  match update_to_forcing (Obj.repr blk) with
-  | 0 when only_val -> do_force_val_block blk
-  | 0 -> do_force_block blk
-  | _ -> raise Undefined
-
 (* used in the %lazy_force primitive *)
-let force_lazy_block blk = force_gen_lazy_block ~only_val:false blk
+let force_lazy_block blk = do_force_block blk
 
 (* [force_gen ~only_val:false] is not used, since [Lazy.force] is
    declared as a primitive whose code inlines the tag tests of its
@@ -102,7 +111,8 @@ let force_gen ~only_val (lzv : 'arg lazy_t) =
   (* END no safe points *)
   else if t = Obj.forcing_tag then raise Undefined
   else if t <> Obj.lazy_tag then (Obj.obj x : 'arg)
-  else force_gen_lazy_block ~only_val lzv
+  else if only_val then do_force_val_block lzv
+  else do_force_block lzv
 
 (* If [lzv] is already forced, then [indirect lzv] is [lzv].
    Otherwise it returns a fresh thunk that, when forced, will force [lzv].

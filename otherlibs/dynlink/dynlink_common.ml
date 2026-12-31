@@ -90,10 +90,7 @@ module Make (P : Dynlink_platform_intf.S) = struct
       unsafe_allowed = false;
 
     }
-    let with_lock0 f =
-      Mutex.lock lock;
-      Fun.protect f
-        ~finally:(fun () -> Mutex.unlock lock)
+    let with_lock0 f = Mutex.protect lock f
     let with_lock f = with_lock0 (fun () -> f state)
   end
   open Global

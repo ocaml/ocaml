@@ -27,12 +27,12 @@
 
    A value of type ['a Lazy.t] can be one of three things:
    1. A block of size 1 with tag [lazy_tag].  Its field is a closure of
-      type [unit -> 'a] that computes the value.
+      type [unit -> 'a] that computes the value, or the exception that the
+      closure raised.
    2. A block of size 1 with tag [forward_tag].  Its field is the value
       of type ['a] that was computed.
    3. Anything else except a float.  This has type ['a] and is the value
       that was computed.
-   Exceptions are stored in format (1).
    The GC will magically change things from (2) to (3) according to its
    fancy.
 
@@ -88,6 +88,7 @@ module Mutexed = struct
     unit -> raw_backtrace = "caml_get_exception_raw_backtrace"
   external raise_with_backtrace: exn -> raw_backtrace -> 'a
     = "%raise_with_backtrace"
+  external get_callstack: int -> raw_backtrace = "caml_get_current_callstack"
 
   (* micro-module to avoid a dependency on Mutex *)
   module Mutex = struct
@@ -97,9 +98,16 @@ module Mutexed = struct
     external unlock: t -> unit = "caml_ml_mutex_unlock"
   end
 
+  exception Running
+  let no_backtrace = get_callstack 0
+
+  (* [exn] is [Running] until the computation raises. *)
+  type forcing =
+    { mut : Mutex.t; mutable exn : exn; mutable bt : raw_backtrace }
+
   type 'a state =
     | Thunk of (unit -> 'a)
-    | Forcing of Mutex.t
+    | Forcing of forcing
     | Result of ('a, exn * raw_backtrace) result
 
   type 'a t = 'a state Atomic.t
@@ -117,29 +125,38 @@ module Mutexed = struct
     | Result (Ok v) -> v
     | Result (Error (exn, bt)) ->
       raise_with_backtrace exn bt
-    | Forcing mut ->
+    | Forcing r as forcing ->
         (* Taking the lock may fail if our domain already owns
            it. This can happen if the thunk forces itself recursively,
            or if two fibers on the same domain try to force
            concurrently. We propagate the lower-level [Sys_error]
            exception in this case. *)
-        Mutex.lock mut;
-        Mutex.unlock mut;
+        Mutex.lock r.mut;
+        Mutex.unlock r.mut;
+        if r.exn != Running then begin
+          let result = Result (Error (r.exn, r.bt)) in
+          ignore (Atomic.compare_and_set th forcing result)
+        end;
         force th
     | Thunk f as thunk ->
-        let mut = Mutex.create () in
-        Mutex.lock mut;
-        if not (Atomic.compare_and_set th thunk (Forcing mut)) then begin
-          Mutex.unlock mut;
+        let r =
+          { mut = Mutex.create (); exn = Running; bt = no_backtrace }
+        in
+        let forcing = Forcing r in
+        Mutex.lock r.mut;
+        if not (Atomic.compare_and_set th thunk forcing) then begin
+          Mutex.unlock r.mut;
           force th (* retry *)
         end else begin
-          begin match f () with
-          | v -> Atomic.set th (Result (Ok v))
+          (* [Atomic.exchange] is a primitive and does not poll. *)
+          begin match Result (Ok (f ())) with
+          | result -> ignore (Atomic.exchange th result)
           | exception exn ->
-            let bt = get_raw_backtrace () in
-            Atomic.set th (Result (Error (exn, bt)))
+            (* An exception from [f], or an asynchronous exception *)
+            r.bt <- get_raw_backtrace ();
+            r.exn <- exn
           end;
-          Mutex.unlock mut;
+          Mutex.unlock r.mut;
           force th
         end
 end
