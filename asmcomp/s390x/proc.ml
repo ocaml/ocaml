@@ -189,9 +189,12 @@ let destroyed_at_c_call =
      100; 101; 102; 103; 104; 105; 106; 107])
 
 let destroyed_at_oper = function
-    Iop(Icall_ind | Icall_imm _ | Iextcall { alloc = true; _ }) ->
+    Iop(Icall_ind | Icall_imm _) ->
     all_phys_regs
-  | Iop(Iextcall { alloc = false; _ }) -> destroyed_at_c_call
+  | Iop(Iextcall { alloc; stack_ofs; _ }) ->
+      assert (stack_ofs >= 0);
+      if alloc || stack_ofs > 0 then all_phys_regs
+      else destroyed_at_c_call
   | _ -> [||]
 
 let destroyed_at_raise = all_phys_regs
