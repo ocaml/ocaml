@@ -776,15 +776,28 @@ val resume : unit -> unit
 *)
 
 val create_cursor : (string * int) option -> cursor
-(** [create_cursor path_pid] creates a cursor to read from an runtime_events.
-   Cursors can be created for runtime_events in and out of process. A
-   runtime_events ring-buffer may have multiple cursors reading from it at any
-   point in time and a program may have multiple cursors open concurrently
-  (for example if multiple consumers want different sets of events). If
-   [path_pid] is None then a cursor is created for the current process.
-   Otherwise the pair contains a string [path] to the directory that contains
-   the [pid].events file and int [pid] for the runtime_events of an
-   external process to monitor. *)
+(** [create_cursor path_pid] creates a cursor to read events from a
+   runtime_events ring buffer.
+
+   If [path_pid] is [None], the cursor reads the events of the current
+   process, which must have started runtime events (see {!start}).
+   If [path_pid] is [Some (path, pid)], the cursor reads the events of
+   process [pid] from the file [<pid>.events] in the directory [path].
+
+   A ring buffer may have several cursors reading from it at the same time,
+   and a program may have several cursors open at once, for example when
+   different consumers want different sets of events.
+
+   The cursor memory-maps the ring file, as {!val:Unix.map_file} does, so
+   the file must not be shrunk while the cursor is open: on Unix, a later
+   {!val:read_poll} would then kill the process with a SIGBUS signal.
+   Deleting the file is safe.
+
+   @raise Failure if the ring file cannot be opened or mapped, is too
+   small, or if [path_pid] is [None] and runtime events are not started.
+
+   @before 5.7 a ring file that was too small was not rejected.
+*)
 
 val free_cursor : cursor -> unit
 (** Free a previously created runtime_events cursor. *)
