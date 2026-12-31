@@ -1267,6 +1267,52 @@ struct mark_stack {
 };
 
 #ifdef DEBUG
+/* Called while the other participants wait at a barrier. Each counter is at
+   most the number of participants with that work pending (exactly, for marking
+   in the mark phases), and queued mark work means marking is not done. */
+static void verify_counters_from_stw(int participant_count,
+                                     caml_domain_state** participating)
+{
+  uintnat mark = 0, first = 0, last = 0;
+  for (int i = 0; i < participant_count; i++) {
+    caml_domain_state* d = participating[i];
+    struct mark_stack* stk = d->mark_stack;
+    CAMLassert(!d->marking_done ||
+               (stk->count == 0 &&
+                !caml_addrmap_iter_ok(&stk->compressed_stack,
+                                      stk->compressed_stack_iter)));
+    mark += !d->marking_done;
+    first += !d->final_info->updated_first;
+    last += !d->final_info->updated_last;
+  }
+  CAMLassert(caml_atomic_counter_value(&num_domains_to_mark) <= mark);
+  CAMLassert(caml_atomic_counter_value(&num_domains_to_final_update_first)
+             <= first);
+  CAMLassert(caml_atomic_counter_value(&num_domains_to_final_update_last)
+             <= last);
+  if (caml_gc_phase == Phase_sweep_and_mark_main ||
+      caml_gc_phase == Phase_mark_final)
+    CAMLassert(caml_atomic_counter_value(&num_domains_to_mark) == mark);
+}
+
+/* Called once marking is complete, while every other participant waits at a
+   barrier. Values awaiting finalisation are marked, and so are the heap
+   values left in the finalise-first tables once they are updated. */
+static void verify_final_from_stw(int participant_count,
+                                  caml_domain_state** participating)
+{
+  for (int d = 0; d < participant_count; d++) {
+    struct caml_final_info* f = participating[d]->final_info;
+    for (struct final_todo* t = f->todo_head; t; t = t->next)
+      for (int i = 0; i < t->size; i++)
+        CAMLassert(!Is_block(t->item[i].val) || is_marked(t->item[i].val));
+    if (f->updated_first)
+      for (uintnat i = 0; i < f->first.old; i++)
+        CAMLassert(is_marked(f->first.table[i].val) ||
+                   is_not_markable(f->first.table[i].val));
+  }
+}
+
 #define Is_markable(v) \
     (CAMLassert (v != Debug_free_major), \
      Is_block(v) && !Is_young(v))
@@ -1870,6 +1916,9 @@ void caml_mark_roots_stw (int participant_count,
 
   /* Synchronise and change the phase */
   Caml_global_barrier_if_final(participant_count) {
+#ifdef DEBUG
+    verify_counters_from_stw(participant_count, barrier_participants);
+#endif
     caml_gc_phase = Phase_sweep_and_mark_main;
     caml_gc_log ("work_counter: %" CAML_PRIuNAT " at root marking",
                  work_counter);
@@ -2045,6 +2094,9 @@ static void stw_try_cycle_all_domains(
        domains that have not reached the check yet -- some domains would exit
        and some would stay and complete the cycle, which is incorrect. */
     can_cycle_all_domains = is_complete_last_phase();
+#ifdef DEBUG
+    verify_counters_from_stw(participating_count, participating);
+#endif
   }
   if (!can_cycle_all_domains) return;
 
@@ -2198,9 +2250,20 @@ static void stw_try_complete_gc_phase(
   CAML_EV_BEGIN(EV_MAJOR_GC_PHASE_CHANGE);
 
   Caml_global_barrier_if_final(participant_count) {
+#ifdef DEBUG
+    verify_counters_from_stw(participant_count, participating);
+#endif
     if (is_complete_phase_sweep_and_mark_main()) {
+#ifdef DEBUG
+      caml_verify_marked_heap_from_stw(participant_count, participating);
+      verify_final_from_stw(participant_count, participating);
+#endif
       caml_gc_phase = Phase_mark_final;
     } else if (is_complete_phase_mark_final()) {
+#ifdef DEBUG
+      caml_verify_marked_heap_from_stw(participant_count, participating);
+      verify_final_from_stw(participant_count, participating);
+#endif
       caml_gc_phase = Phase_sweep_ephe;
       global_prepare_for_ephe_sweeping(participant_count);
     }

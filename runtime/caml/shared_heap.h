@@ -214,6 +214,9 @@ void caml_finalise_freelist(void);
 #ifdef DEBUG
 /* [is_garbage(v)] returns true if [v] is a garbage value */
 int is_garbage (value);
+
+void caml_verify_marked_heap_from_stw(int participant_count,
+                                      caml_domain_state** participating);
 #endif
 
 #endif /* CAML_INTERNALS */
