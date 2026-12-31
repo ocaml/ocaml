@@ -22,9 +22,10 @@
 
     When enabled (either via setting the OCAML_RUNTIME_EVENTS_START environment
     variable or calling Runtime_events.start) a file with the pid of the process
-    and extension .events will be created. By default this is in the
-    current directory but can be over-ridden by the OCAML_RUNTIME_EVENTS_DIR
-    environment variable. Each domain maintains its own ring buffer in a section
+    and extension .events will be created. By default this is in the working
+    directory at the time events are started, but can be over-ridden by the
+    OCAML_RUNTIME_EVENTS_DIR environment variable.
+    Each domain maintains its own ring buffer in a section
     of the larger file into which it emits events.
 
     There is additionally a set of C APIs in runtime_events.h that can enable
@@ -58,7 +59,7 @@
 
     - OCAML_RUNTIME_EVENTS_DIR sets the directory where the runtime events
     ring buffers will be located. If not present the program's working directory
-    will be used.
+    a the time events are started will be used.
 
   - OCAML_RUNTIME_EVENTS_PRESERVE if set will prevent the OCaml runtime from
     removing its ring buffers when it terminates. This can help if monitoring
@@ -759,7 +760,7 @@ val start : unit -> unit
 
 val path : unit -> string option
 (** If runtime events are being collected, [path ()] returns [Some p] where [p]
-  is a path to the runtime events file. Otherwise, it returns None.
+  is an absolute path to the runtime events file. Otherwise, it returns None.
 
   @since 5.3 *)
 

@@ -24,6 +24,7 @@
 #include "caml/osdeps.h"
 #include "caml/platform.h"
 #include "caml/startup_aux.h"
+#include "misc_internals.h"
 
 #include <assert.h>
 #include <fcntl.h>
@@ -101,6 +102,7 @@ static struct runtime_events_metadata_header *current_metadata = NULL;
 static size_t current_ring_total_size;
 static char_os *runtime_events_path;
 static char_os *current_ring_loc = NULL;
+static char_os *current_ring_dir = NULL;
 
 #ifdef _WIN32
 static HANDLE ring_file_handle;
@@ -182,7 +184,15 @@ static void runtime_events_teardown_from_stw_single(int remove_file) {
     munmap((void*)current_metadata, current_ring_total_size);
 
     if( remove_file ) {
-      unlink(current_ring_loc);
+      int rc = unlink(current_ring_loc);
+      if (rc < 0) {
+        char buf[1024];
+        char* res = caml_strerror(errno, buf, sizeof(buf));
+        if (res)
+          fprintf(stderr,
+                  "[ocaml] runtime_events: cannot delete %s: %s\n",
+                  current_ring_loc, res);
+      }
     }
 #endif
 
@@ -249,6 +259,41 @@ void caml_runtime_events_destroy(void) {
   }
 }
 
+/* Returns a `caml_stat` allocated absolute path.
+ * Falls back to returning a relative path when
+ * an absolute path couldn't be obtained.
+ * Depending on the platform it may resolve symlinks
+ */
+static char_os* abspath(const char_os *dir)
+{
+  if (!dir)
+    dir = T(".");
+#ifdef _WIN32
+  char_os *out;
+  DWORD len = GetFullPathName(dir, 0, NULL, NULL);
+  if (!len)
+    return NULL;
+  out = caml_stat_alloc(len * sizeof(char_os));
+  DWORD ret = GetFullPathName(dir, len, out, NULL);
+  if (ret > 0 && ret < len)
+    return out;
+  caml_stat_free(out);
+#else
+  if (Is_separator(dir[0]))
+    return caml_stat_strdup(dir); /* already an absolute path */
+# ifdef HAS_REALPATH
+  char *resolved = realpath(dir, NULL);
+  if (resolved) {
+    char_os *res = caml_stat_strdup(resolved);
+    free(resolved);
+    return res;
+  }
+# endif /* HAS_REALPATH */
+#endif
+  /* fallback to relative path */
+  return caml_stat_strdup_os(dir); /* already an absolute path */
+}
+
 /* Create the initial runtime_events ring buffers. This must be called from
   within a stop-the-world section if we cannot be sure there is only a single
   domain running. */
@@ -265,12 +310,16 @@ static void runtime_events_create_from_stw_single(void) {
 
     int path_len, err;
 
-    if (runtime_events_path) {
-      path_len = snprintf_os(NULL, 0, T("%s/%ld.events"),
-                             runtime_events_path, pid);
-    } else {
-      path_len = snprintf_os(NULL, 0, T("%ld.events"), pid);
+    if (!current_ring_dir) {
+      current_ring_dir = abspath(runtime_events_path);
+      if (!current_ring_dir)
+        caml_fatal_error("runtime_events: cannot look up absolute path for: %s",
+                        runtime_events_path
+                        ? caml_stat_strdup_of_os(runtime_events_path) : ".");
     }
+
+    path_len = snprintf_os(NULL, 0, T("%s") CAML_DIR_SEP T("%ld.events"),
+                            current_ring_dir, pid);
     if (path_len < 0) {
       caml_fatal_error("runtime_events: cannot format the ring buffer path");
     }
@@ -278,13 +327,9 @@ static void runtime_events_create_from_stw_single(void) {
     /* The length is in char_os, which is wider than a byte on Windows. */
     current_ring_loc = caml_stat_alloc((path_len + 1) * sizeof(char_os));
 
-    if (runtime_events_path) {
-      err = snprintf_os(current_ring_loc, path_len + 1,
-                        T("%s/%ld.events"), runtime_events_path, pid);
-    } else {
-      err = snprintf_os(current_ring_loc, path_len + 1,
-                        T("%ld.events"), pid);
-    }
+    err = snprintf_os(current_ring_loc, path_len + 1,
+                      T("%s") CAML_DIR_SEP T("%ld.events"),
+                      current_ring_dir, pid);
     if (err != path_len) {
       caml_fatal_error("runtime_events: cannot format the ring buffer path");
     }
@@ -475,6 +520,8 @@ static void stw_teardown_runtime_events(
   Caml_global_barrier_if_final(num_participating) {
     int remove_file = *(int*)remove_file_data;
     runtime_events_teardown_from_stw_single(remove_file);
+    caml_stat_free(current_ring_dir);
+    current_ring_dir = NULL;
   }
 }
 
