@@ -121,6 +121,9 @@ let get_unboxed_from_attributes sdecl =
 
 (* Enter all declared types in the environment as abstract types *)
 
+let warning_scope_decl sdecl f =
+  Builtin_attributes.warning_scope ~ppwarning:false sdecl.ptype_attributes f
+
 let add_type ~check ?shape id decl env =
   Builtin_attributes.warning_scope ~ppwarning:false decl.type_attributes
     (fun () -> Env.add_type ~check ?shape id decl env)
@@ -748,7 +751,8 @@ let check_coherence env loc dpath decl =
   | _ -> ()
 
 let check_abbrev env sdecl (id, decl) =
-  check_coherence env sdecl.ptype_loc (Path.Pident id) decl
+  warning_scope_decl sdecl (fun () ->
+    check_coherence env sdecl.ptype_loc (Path.Pident id) decl)
 
 
 (* Note: Well-foundedness for OCaml types
@@ -1188,35 +1192,38 @@ let check_abbrev_regularity ~abs_env env id_loc_list to_check tdecl =
   check_regularity ~abs_env env (List.assoc id id_loc_list) (Path.Pident id)
     decl to_check
 
-let check_duplicates sdecl_list =
+let check_decl sdecl () =
   let labels = Hashtbl.create 7 and constrs = Hashtbl.create 7 in
+  match sdecl.ptype_kind with
+  Ptype_variant cl ->
+    List.iter
+      (fun pcd ->
+        try
+          let name' = Hashtbl.find constrs pcd.pcd_name.txt in
+          Location.prerr_warning pcd.pcd_loc
+            (Warnings.Duplicate_definitions
+                ("constructor", pcd.pcd_name.txt, name',
+                sdecl.ptype_name.txt))
+        with Not_found ->
+          Hashtbl.add constrs pcd.pcd_name.txt sdecl.ptype_name.txt)
+      cl
+  | Ptype_record fl ->
+      List.iter
+        (fun {pld_name=cname;pld_loc=loc} ->
+          try
+            let name' = Hashtbl.find labels cname.txt in
+            Location.prerr_warning loc
+              (Warnings.Duplicate_definitions
+                 ("label", cname.txt, name', sdecl.ptype_name.txt))
+          with Not_found -> Hashtbl.add labels cname.txt sdecl.ptype_name.txt)
+        fl
+  | Ptype_abstract -> ()
+  | Ptype_open -> ()
+  | Ptype_external _ -> ()
+
+let check_duplicates sdecl_list =
   List.iter
-    (fun sdecl -> match sdecl.ptype_kind with
-      Ptype_variant cl ->
-        List.iter
-          (fun pcd ->
-            try
-              let name' = Hashtbl.find constrs pcd.pcd_name.txt in
-              Location.prerr_warning pcd.pcd_loc
-                (Warnings.Duplicate_definitions
-                   ("constructor", pcd.pcd_name.txt, name',
-                    sdecl.ptype_name.txt))
-            with Not_found ->
-              Hashtbl.add constrs pcd.pcd_name.txt sdecl.ptype_name.txt)
-          cl
-    | Ptype_record fl ->
-        List.iter
-          (fun {pld_name=cname;pld_loc=loc} ->
-            try
-              let name' = Hashtbl.find labels cname.txt in
-              Location.prerr_warning loc
-                (Warnings.Duplicate_definitions
-                   ("label", cname.txt, name', sdecl.ptype_name.txt))
-            with Not_found -> Hashtbl.add labels cname.txt sdecl.ptype_name.txt)
-          fl
-    | Ptype_abstract -> ()
-    | Ptype_open -> ()
-    | Ptype_external _ -> ())
+    (fun sdecl -> warning_scope_decl sdecl (check_decl sdecl))
     sdecl_list
 
 (* Force recursion to go through id for private types*)
@@ -1249,7 +1256,11 @@ let check_redefined_unit (td: Parsetree.type_declaration) =
     when is_unit_constructor cd ->
       Location.prerr_warning td.ptype_loc (Warnings.Redefining_unit name)
   | _ ->
-      ()
+    ()
+
+let check_redefined_unit td =
+  Builtin_attributes.warning_scope ~ppwarning:false td.ptype_attributes
+    (fun () -> check_redefined_unit td)
 
 (* Update a temporary definition to share recursion *)
 let update_type temp_env env id loc =
