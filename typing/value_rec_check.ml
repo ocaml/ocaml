@@ -575,12 +575,14 @@ let rec expression : Typedtree.expression -> term_judg =
       *)
       value_bindings rec_flag bindings >> expression body
     | Texp_match (e, cases, eff_cases, _) ->
-      (* TODO: update comment below for eff_cases
+      (*
          (Gi; mi |- pi -> ei : m)^i
-         G |- e : sum(mi)^i
-         ----------------------------------------------
-         G + sum(Gi)^i |- match e with (pi -> ei)^i : m
-       *)
+         (Hj; nj |- effect qj, kj -> fj : m)^j
+         G |- e : sum(mi)^i + sum(nj)^j
+         ----------------------------------------------------------------
+         G + sum(Gi)^i + sum(Hj)^j
+         |- match e with (pi -> ei)^i | (effect qj, kj -> fj)^j : m
+      *)
       (fun mode ->
         let pat_envs, pat_modes =
           List.split (List.map (fun c -> case c mode) cases) in
