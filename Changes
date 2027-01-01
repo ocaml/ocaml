@@ -1352,6 +1352,9 @@ OCaml 5.6.0
   constant offsets that do not fit in 32 bits.
   (Tim McGilchrist, report by Antonin Décimo, review by Stefan Muenzel)
 
+- #15547: Fix a bug where [@noalloc] externals with many arguments could clobber
+  live registers on s390x and POWER.
+  (Nicolás Ojeda Bär, report by Ali Caglayan, review by Zane Hambly)
 
 OCaml 5.5.1
 -----------
