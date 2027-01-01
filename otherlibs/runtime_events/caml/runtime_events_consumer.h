@@ -111,7 +111,7 @@ CAMLextern void caml_runtime_events_set_user_custom(
              uintnat event_id, char* event_name,
              uintnat event_data_len, uint64_t* event_data));
 
-/* frees a cursor obtained from caml_runtime_events_creator_cursor */
+/* frees a cursor obtained from caml_runtime_events_create_cursor */
 CAMLextern void
 caml_runtime_events_free_cursor(struct caml_runtime_events_cursor *cursor);
 
