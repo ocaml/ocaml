@@ -44,16 +44,9 @@ external stack_args_six_noalloc :
   int -> int -> int -> int -> int -> int -> int
   = "stack_args_six_byte" "stack_args_six" [@@noalloc]
 
-(* [@@noalloc] calls with stack arguments still go through
-   [caml_c_call_stack_args], which uses some C callee-saved registers as
-   scratch.  These must be treated as destroyed by the call (#15546).
-
-   Two cases are needed to observe values kept in the wrong registers:
-   - On s390x, few registers are available, so register pressure must be low
-     or the live values are spilled anyway.  Six arguments is the smallest
-     number that uses the stack there.
-   - On POWER, the first nine registers preserved by C are not clobbered, so
-     many values must be live. *)
+(* These calls still use [caml_c_call_stack_args], which clobbers some
+   C callee-saved registers (#15546).  s390x only shows the bug with few
+   live values, as otherwise they are spilled.  POWER needs more than nine. *)
 let[@inline never] test_noalloc_one_live x =
   let r = stack_args_six_noalloc 1 2 3 4 5 6 in
   Printf.printf "noalloc=%d live=%d\n" r x
