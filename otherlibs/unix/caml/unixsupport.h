@@ -99,6 +99,15 @@ extern void caml_win32_maperr(DWORD errcode);
 
 #endif /* _WIN32 */
 
+#ifdef CAML_BUILDING_UNIX
+Caml_inline unsigned short caml_unix_port_val(value v, const char *msg)
+{
+  intnat port = Long_val(v);
+  if (port < 0 || port > 0xFFFF) caml_invalid_argument(msg);
+  return (unsigned short)port;
+}
+#endif
+
 #if defined(CAML_BUILDING_UNIX) && !defined(_WIN32)
 /* Compare at native unsigned width to preserve the negative OCaml
    representations of large unsigned IDs on 32-bit hosts. */

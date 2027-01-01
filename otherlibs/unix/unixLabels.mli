@@ -1798,7 +1798,8 @@ val getprotobyname : string -> protocol_entry
 
 val getprotobynumber : int -> protocol_entry
 (** Find an entry in [protocols] with the given protocol number.
-    @raise Not_found if no such entry exists. *)
+    @raise Not_found if no such entry exists.
+    @raise Invalid_argument if the protocol number does not fit in a C [int]. *)
 
 val getservbyname : string -> protocol:string -> service_entry
 (** Find an entry in [services] with the given name.
@@ -1806,7 +1807,9 @@ val getservbyname : string -> protocol:string -> service_entry
 
 val getservbyport : int -> protocol:string -> service_entry
 (** Find an entry in [services] with the given service number.
-    @raise Not_found if no such entry exists. *)
+    @raise Not_found if no such entry exists.
+    @raise Invalid_argument if the service number is outside the range [0]
+    to [65535]. *)
 
 type addr_info = Unix.addr_info =
   { ai_family : socket_domain;          (** Socket domain *)

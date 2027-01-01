@@ -14,6 +14,7 @@
 /**************************************************************************/
 
 #include <string.h>
+#include <errno.h>
 #include <caml/mlvalues.h>
 #include <caml/alloc.h>
 #include <caml/fail.h>
@@ -63,6 +64,6 @@ CAMLprim value caml_unix_getnameinfo(value vaddr, value vopts)
 #else
 
 CAMLprim value caml_unix_getnameinfo(value vaddr, value vopts)
-{ caml_invalid_argument("getnameinfo not implemented"); }
+{ caml_unix_error(ENOSYS, "getnameinfo", Nothing); }
 
 #endif
