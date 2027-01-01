@@ -19,6 +19,7 @@
 #include "caml/custom.h"
 #include "caml/fail.h"
 #include "caml/runtime_events.h"
+#include "caml/runtime_events_consumer.h"
 #include "caml/memory.h"
 #include "caml/misc.h"
 #include "caml/mlvalues.h"
@@ -401,7 +402,7 @@ void caml_runtime_events_set_user_custom(
   cursor->user_custom = f;
 }
 
-/* frees a cursor obtained from caml_runtime_events_reader_create */
+/* frees a cursor obtained from caml_runtime_events_create_cursor */
 void caml_runtime_events_free_cursor(struct caml_runtime_events_cursor *cursor){
   if (cursor->cursor_open) {
     cursor->cursor_open = 0;

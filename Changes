@@ -353,6 +353,11 @@ Working version
   number is out of range, instead of truncating or ignoring it.
   (Akhil Tulluri, report by KC Sivaramakrishnan, review by Antonin Décimo)
 
+- #15549: Fix the C header `caml/runtime_events_consumer.h`, which declared
+  functions that do not exist and omitted the setters for the allocation and
+  user event callbacks.
+  (Sadiq Jaffer, review by ??)
+
 OCaml 5.6.0
 -----------
 

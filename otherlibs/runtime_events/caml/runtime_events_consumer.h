@@ -64,9 +64,9 @@ CAMLextern void caml_runtime_events_set_runtime_counter(
 
 /* Set the alloc event callback on the cursor */
 CAMLextern void
-caml_runtime_events_set_runtime_alloc(struct caml_runtime_events_cursor *cursor,
-                                 int (*f)(int domain_id, void *callback_data,
-                                          uint64_t timestamp, uint64_t *sz));
+caml_runtime_events_set_alloc(struct caml_runtime_events_cursor *cursor,
+                              int (*f)(int domain_id, void *callback_data,
+                                       uint64_t timestamp, uint64_t *sz));
 
 /* Set the lifecycle event callback on the cursor */
 CAMLextern void caml_runtime_events_set_lifecycle(
@@ -79,13 +79,39 @@ CAMLextern void caml_runtime_events_set_lost_events(
     struct caml_runtime_events_cursor *cursor,
     int (*f)(int domain_id, void *callback_data, uint64_t lost_words));
 
-/* Set the user events callback on the cursor */
-CAMLextern void caml_runtime_events_set_user_events(
+/* The following functions set the user event callbacks on the cursor, one for
+   each kind of event type. [event_id] and [event_name] identify the event, as
+   registered with [Runtime_events.User.register]. */
+
+/* Set the callback for user events of type [Runtime_events.Type.unit] */
+CAMLextern void caml_runtime_events_set_user_unit(
     struct caml_runtime_events_cursor *cursor,
     int (*f)(int domain_id, void *callback_data, int64_t timestamp,
-            value event, uintnat event_data_len, uint64_t* event_data));
+             uintnat event_id, char* event_name));
 
-/* frees a cursor obtained from caml_runtime_events_creator_cursor */
+/* Set the callback for user events of type [Runtime_events.Type.span] */
+CAMLextern void caml_runtime_events_set_user_span(
+    struct caml_runtime_events_cursor *cursor,
+    int (*f)(int domain_id, void *callback_data, int64_t timestamp,
+             uintnat event_id, char* event_name, ev_user_span span));
+
+/* Set the callback for user events of type [Runtime_events.Type.int] */
+CAMLextern void caml_runtime_events_set_user_int(
+    struct caml_runtime_events_cursor *cursor,
+    int (*f)(int domain_id, void *callback_data, int64_t timestamp,
+             uintnat event_id, char* event_name, uint64_t val));
+
+/* Set the callback for user events of types created with
+   [Runtime_events.Type.register]. [event_data] holds the encoded value, padded
+   to [event_data_len] 64-bit words. The last byte of the last word is the
+   number of padding bytes that precede it. */
+CAMLextern void caml_runtime_events_set_user_custom(
+    struct caml_runtime_events_cursor *cursor,
+    int (*f)(int domain_id, void *callback_data, int64_t timestamp,
+             uintnat event_id, char* event_name,
+             uintnat event_data_len, uint64_t* event_data));
+
+/* frees a cursor obtained from caml_runtime_events_create_cursor */
 CAMLextern void
 caml_runtime_events_free_cursor(struct caml_runtime_events_cursor *cursor);
 
