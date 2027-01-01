@@ -13,17 +13,35 @@
 /*                                                                        */
 /**************************************************************************/
 
+#include <misc_internals.h>
 #include <caml/mlvalues.h>
 #include <caml/memory.h>
 #include "caml/unixsupport.h"
+#include "cst2constr.h"
 
 const int caml_unix_socket_domain_table[] = {
   PF_UNIX, PF_INET, PF_INET6
 };
 
 const int caml_unix_socket_type_table[] = {
-  SOCK_STREAM, SOCK_DGRAM, SOCK_RAW, SOCK_SEQPACKET
+  SOCK_STREAM, SOCK_DGRAM, SOCK_RAW, SOCK_SEQPACKET,
+#ifdef SOCK_RDM
+  SOCK_RDM,
+#else
+  -1
+#endif
+#ifdef SOCK_DCCP
+  SOCK_DCCP,
+#else
+  -1
+#endif
 };
+
+CAMLprim value caml_unix_socket_type_of_int(value type)
+{
+  return caml_unix_cst_to_constr(type, caml_unix_socket_type_table,
+      countof(caml_unix_socket_type_table), -1);
+}
 
 SOCKET caml_win32_socket(int domain, int type, int protocol,
                          LPWSAPROTOCOL_INFO info,

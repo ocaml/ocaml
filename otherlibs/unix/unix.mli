@@ -1519,10 +1519,14 @@ type socket_type =
   | SOCK_DGRAM                  (** Datagram socket *)
   | SOCK_RAW                    (** Raw socket *)
   | SOCK_SEQPACKET              (** Sequenced packets socket *)
+  | SOCK_RDM                    (** Reliably-delivered messages. *)
+  | SOCK_DCCP                   (** Datagram Congestion Control Protocol. *)
 (** The type of socket kinds, specifying the semantics of
    communications.  [SOCK_SEQPACKET] is included for completeness,
    but is rarely supported by the OS, and needs system calls that
    are not available in this library. *)
+
+val socket_type_of_int : int -> socket_type
 
 type sockaddr =
     ADDR_UNIX of string
@@ -1708,6 +1712,9 @@ val getsockopt_float : file_descr -> socket_float_option -> float
 val setsockopt_float : file_descr -> socket_float_option -> float -> unit
 (** Same as {!setsockopt} for a socket option whose value is a
     floating-point number. *)
+
+val getsockopt_type : file_descr -> socket_type
+(** Return the socket type of the given socket. *)
 
 val getsockopt_error : file_descr -> error option
 (** Return the error condition associated with the given socket,

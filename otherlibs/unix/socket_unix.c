@@ -14,9 +14,11 @@
 /**************************************************************************/
 
 #define _GNU_SOURCE
+#include <misc_internals.h>
 #include <caml/fail.h>
 #include <caml/mlvalues.h>
 #include "caml/unixsupport.h"
+#include "cst2constr.h"
 
 #ifdef HAS_SOCKETS
 
@@ -35,8 +37,24 @@ const int caml_unix_socket_domain_table[] = {
 };
 
 const int caml_unix_socket_type_table[] = {
-  SOCK_STREAM, SOCK_DGRAM, SOCK_RAW, SOCK_SEQPACKET
+  SOCK_STREAM, SOCK_DGRAM, SOCK_RAW, SOCK_SEQPACKET,
+#ifdef SOCK_RDM
+  SOCK_RDM,
+#else
+  -1
+#endif
+#ifdef SOCK_DCCP
+  SOCK_DCCP,
+#else
+  -1
+#endif
 };
+
+CAMLprim value caml_unix_socket_type_of_int(value type)
+{
+  return caml_unix_cst_to_constr(type, caml_unix_socket_type_table,
+      countof(caml_unix_socket_type_table), -1);
+}
 
 CAMLprim value caml_unix_socket(value cloexec, value domain,
                            value type, value proto)
