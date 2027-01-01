@@ -34,7 +34,7 @@ extern "C" {
    [runtime_events_path] is a path to a directory containing the .events
    files. [pid] is the process id (or equivalent) of the startup OCaml process.
    The resulting cursor can be used with `caml_runtime_events_read_poll` to read
-   events from the runtime_events ring-buffers. */
+   events from the runtime_events ring-buffers. Needs the runtime lock held. */
 CAMLextern runtime_events_error
 caml_runtime_events_create_cursor(const char_os* runtime_events_path, int pid,
                              struct caml_runtime_events_cursor **cursor_res);

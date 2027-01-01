@@ -20,12 +20,16 @@
     can be used to subscribe to events for the current process or external
     processes asynchronously.
 
-    When enabled (either via setting the OCAML_RUNTIME_EVENTS_START environment
-    variable or calling Runtime_events.start) a file with the pid of the process
-    and extension .events will be created. By default this is in the
-    current directory but can be over-ridden by the OCAML_RUNTIME_EVENTS_DIR
-    environment variable. Each domain maintains its own ring buffer in a section
-    of the larger file into which it emits events.
+    When enabled by setting the [OCAML_RUNTIME_EVENTS_START] environment
+    variable, a file with the pid of the process and extension .events will
+    be created, so that external processes can read the events. By default this
+    is in the current directory but can be over-ridden by the
+    [OCAML_RUNTIME_EVENTS_DIR] environment variable. Each domain maintains its
+    own ring buffer in a section of the larger file into which it emits events.
+
+    When enabled by calling [Runtime_events.start] and
+    [OCAML_RUNTIME_EVENTS_START] is unset, the ring buffers are kept in memory
+    and can only be read by the current process.
 
     There is additionally a set of C APIs in runtime_events.h that can enable
     zero-impact monitoring of the current process or bindings for other
@@ -63,6 +67,10 @@
   - OCAML_RUNTIME_EVENTS_PRESERVE if set will prevent the OCaml runtime from
     removing its ring buffers when it terminates. This can help if monitoring
     very short running programs.
+
+    OCAML_RUNTIME_EVENTS_DIR and OCAML_RUNTIME_EVENTS_PRESERVE only have an
+    effect when OCAML_RUNTIME_EVENTS_START is set, as no .events file is
+    created otherwise.
 *)
 
 (** The type for counter events emitted by the runtime. Counter events are used
@@ -755,11 +763,18 @@ val start : unit -> unit
 
   Events can be consumed by creating a cursor with [create_cursor] and providing
   a set of callbacks to be called for each type of event.
+
+  If [OCAML_RUNTIME_EVENTS_START] is set, [start] does nothing. Otherwise an
+  in-memory event buffer is created, which can only be read by calling
+  [create_cursor None].
+
+  @before 5.7 the .events file was always created.
 *)
 
 val path : unit -> string option
-(** If runtime events are being collected, [path ()] returns [Some p] where [p]
-  is a path to the runtime events file. Otherwise, it returns None.
+(** If runtime events are being collected into a file, [path ()] returns
+  [Some p] where [p] is a path to the runtime events file. Otherwise, it
+  returns None.
 
   @since 5.3 *)
 

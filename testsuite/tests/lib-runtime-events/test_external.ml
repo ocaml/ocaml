@@ -1,6 +1,7 @@
 (* TEST
  include runtime_events;
  include unix;
+ set OCAML_RUNTIME_EVENTS_START = "1";
  hasunix;
  not target-windows;
  {
@@ -23,8 +24,6 @@ let runtime_end domain_id ts phase =
   | _ -> ()
 
 let () =
-  (* start runtime_events now to avoid a race *)
-  Runtime_events.start ();
   let parent_pid = Unix.getpid () in
   let parent_cwd = Sys.getcwd () in
   let child_pid = Unix.fork () in

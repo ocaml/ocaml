@@ -331,11 +331,21 @@ void caml_runtime_events_destroy(void);
    in a forked child */
 CAMLextern void caml_runtime_events_post_fork(void);
 
-/* Return the path of the ring buffers file of this process, or NULL
-   if runtime events are not enabled. This is used in the consumer to
-   read the ring buffers of the current process. Always returns a
-   freshly-allocated string. */
-CAMLextern char_os* caml_runtime_events_current_location(void);
+/* A reference to the ring buffers of this process */
+struct runtime_events_mapping;
+
+/* Return a new reference to the mapping of the ring buffers of this process
+   and store its address and size (in bytes) in [map] and [size], or return
+   NULL if runtime events are not enabled. The mapping stays valid until the
+   reference is released with [caml_runtime_events_release_mapping]. Needs the
+   runtime lock held to call. */
+CAMLextern struct runtime_events_mapping *
+caml_runtime_events_acquire_mapping(void **map, size_t *size);
+
+/* Release a reference obtained from [caml_runtime_events_acquire_mapping].
+   Can be called without holding the runtime lock. */
+CAMLextern void
+caml_runtime_events_release_mapping(struct runtime_events_mapping *mapping);
 
 /* Functions for putting runtime data on to the runtime_events. These are all
    internal to the runtime, except for caml_ev_lifecycle which is needed in

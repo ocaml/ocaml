@@ -2,6 +2,7 @@
  include runtime_events;
  include unix;
  set OCAML_RUNTIME_EVENTS_PRESERVE = "1";
+ set OCAML_RUNTIME_EVENTS_START = "1";
  ocamlrunparam += ",c=1";
  hasunix;
  not target-windows;
@@ -30,7 +31,6 @@ let () =
   let parent_cwd = Sys.getcwd () in
   let child_pid = Unix.fork () in
   if child_pid == 0 then begin
-    Runtime_events.start ();
     let marker =
       Runtime_events.User.register "shutdown.marker" Marker
         Runtime_events.Type.unit in

@@ -1,6 +1,7 @@
 (* TEST
  include unix;
  include runtime_events;
+ set OCAML_RUNTIME_EVENTS_START = "1";
  hasunix;
  not-root;
  {
@@ -11,9 +12,8 @@
 *)
 
 (* Tests that [create_cursor]:
- * - fails on [None] if runtime events haven't been started
- * - doesn't double-free when it fails to attach to [None]
  * - does manage to attach to this process if we provide the right PID
+ * - does not depend on the .events file to attach to [None]
  *)
 
 let create_and_free ?(pid) () =
@@ -24,26 +24,20 @@ let create_and_free ?(pid) () =
     print_endline "OK"
   with Failure msg -> print_endline msg
 
-let start_and_pause () =
-  Runtime_events.start ();
-  Runtime_events.pause ()
-
 (* Windows workaround to get the correct PID *)
 let find_events_pid cursor =
   Scanf.sscanf (Option.get (Runtime_events.path())) "%d.events" Fun.id
 
-(* force failure of [create_cursor None] *)
+(* force failure of [create_cursor] on the .events file *)
 let make_unreadable () =
   (* NOTE: Only works if the current user isn't root *)
   Unix.chmod (Option.get (Runtime_events.path())) 0o000
 
 let () =
-  create_and_free (); (* fail, not started *)
-  start_and_pause ();
+  Runtime_events.pause ();
   let pid = find_events_pid () in
   create_and_free ~pid (); (* success *)
   create_and_free (); (* success *)
   make_unreadable ();
   create_and_free ~pid (); (* fail, cannot open *)
-  create_and_free (); (* fail, cannot open *)
-  create_and_free (); (* fail, cannot open *)
+  create_and_free (); (* success, the file is not needed *)
