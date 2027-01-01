@@ -186,6 +186,9 @@ Working version
   (Sébastien Hinderer)
 
 ### Bug fixes:
+- #15543: Fix exponential compilation time of nested matches in the
+  RHS of a `let rec`.
+  (Ethan Chou, review by ...)
 
 - #15377, #15475: Domain.at_exit could lose callbacks registered
   concurrently by systhreads of the same domain.
