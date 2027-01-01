@@ -19,6 +19,7 @@
 #include "caml/custom.h"
 #include "caml/fail.h"
 #include "caml/runtime_events.h"
+#include "caml/runtime_events_consumer.h"
 #include "caml/memory.h"
 #include "caml/misc.h"
 #include "caml/mlvalues.h"
