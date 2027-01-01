@@ -580,7 +580,7 @@ and address_unforced =
 and address_lazy = (address_unforced, address) Lazy_backtrack.t
 
 and value_data =
-  { vda_description : value_description;
+  { vda_description : Subst.Lazy.value_description;
     vda_address : address_lazy;
     vda_shape : Shape.t }
 
@@ -616,12 +616,12 @@ and modtype_data =
     mtda_shape : Shape.t; }
 
 and class_data =
-  { clda_declaration : class_declaration;
+  { clda_declaration : Subst.Lazy.class_declaration;
     clda_address : address_lazy;
     clda_shape : Shape.t }
 
 and cltype_data =
-  { cltda_declaration : class_type_declaration;
+  { cltda_declaration : Subst.Lazy.class_type_declaration;
     cltda_shape : Shape.t }
 
 let empty_structure =
@@ -782,6 +782,15 @@ let diff env1 env2 =
 let wrap_identity x = x
 let wrap_value vda = Val_bound vda
 let wrap_module mda = Mod_local mda
+
+let value_description vda =
+  Subst.Lazy.force_value_description vda.vda_description
+
+let class_declaration clda =
+  Subst.Lazy.force_class_declaration clda.clda_declaration
+
+let class_type_declaration cltda =
+  Subst.Lazy.force_class_type_declaration cltda.cltda_declaration
 
 (* Forward declarations *)
 
@@ -1253,17 +1262,17 @@ let find_class_full path env =
 
 let find_cltype path env =
   match path with
-  | Pident id -> (IdTbl.find_same id env.cltypes).cltda_declaration
+  | Pident id -> class_type_declaration (IdTbl.find_same id env.cltypes)
   | Pdot(p, s) ->
       let sc = find_structure_components p env in
-      (NameMap.find s sc.comp_cltypes).cltda_declaration
+      class_type_declaration (NameMap.find s sc.comp_cltypes)
   | Papply _ | Pextra_ty _ -> raise Not_found
 
 let find_value path env =
-  (find_value_full path env).vda_description
+  value_description (find_value_full path env)
 
 let find_class path env =
-  (find_class_full path env).clda_declaration
+  class_declaration (find_class_full path env)
 
 let find_ident_constructor id env =
   (TycompTbl.find_same id env.constrs).cda_description
@@ -1324,11 +1333,11 @@ let find_hash_type path env =
       let _, cltda =
         IdTbl.find_name wrap_identity ~mark:false name env.cltypes
       in
-      cltda.cltda_declaration.clty_hash_type
+      (class_type_declaration cltda).clty_hash_type
   | Pdot(p, name) ->
       let c = find_structure_components p env in
       let cltda = NameMap.find name c.comp_cltypes in
-      cltda.cltda_declaration.clty_hash_type
+      (class_type_declaration cltda).clty_hash_type
   | Papply _ | Pextra_ty _ -> raise Not_found
 
 let find_shape env (ns : Shape.Sig_component_kind.t) id =
@@ -1576,9 +1585,11 @@ let make_copy_of_types env0 =
   let f = function
     | Val_unbound _ as entry -> entry
     | Val_bound vda ->
-        let desc = vda.vda_description in
+        let desc = value_description vda in
         let desc = { desc with val_type = copy desc.val_type } in
-        Val_bound { vda with vda_description = desc }
+        Val_bound
+          { vda with
+            vda_description = Subst.Lazy.of_value_description desc }
   in
   let values =
     IdTbl.map f env0.values
@@ -1850,7 +1861,7 @@ let store_value ?check id addr decl shape env =
     (fun f -> check_usage decl.val_loc id decl.val_uid f !value_declarations)
     check;
   let vda =
-    { vda_description = decl;
+    { vda_description = Subst.Lazy.of_value_description decl;
       vda_address = addr;
       vda_shape = shape }
   in
@@ -2059,7 +2070,7 @@ let store_modtype ?(update_summary=true) id info shape env =
 let store_class id addr desc shape env =
   Builtin_attributes.mark_alerts_used desc.cty_attributes;
   let clda =
-    { clda_declaration = desc;
+    { clda_declaration = Subst.Lazy.of_class_declaration desc;
       clda_address = addr;
       clda_shape = shape; }
   in
@@ -2069,7 +2080,10 @@ let store_class id addr desc shape env =
 
 let store_cltype id desc shape env =
   Builtin_attributes.mark_alerts_used desc.clty_attributes;
-  let cltda = { cltda_declaration = desc; cltda_shape = shape } in
+  let cltda =
+    { cltda_declaration = Subst.Lazy.of_class_type_declaration desc;
+      cltda_shape = shape }
+  in
   { env with
     cltypes = IdTbl.add id cltda env.cltypes;
     summary = Env_cltype(env.summary, id, desc) }
@@ -2101,9 +2115,11 @@ let components_of_module_maker
       List.iter (fun ((item : Subst.Lazy.signature_item), path) ->
         match item with
           SigL_value(id, decl, _) ->
-            let decl' = Subst.value_description sub decl in
+            (* The substitution is delayed until the value is looked up:
+               most of the values of a module are never used. *)
+            let decl' = Subst.Lazy.value_description sub decl in
             let addr =
-              match decl.val_kind with
+              match Subst.Lazy.value_kind decl with
               | Val_prim _ -> Lazy_backtrack.create_failed Not_found
               | _ -> next_address ()
             in
@@ -2223,7 +2239,12 @@ let components_of_module_maker
               NameMap.add (Ident.name id) mtda c.comp_modtypes;
             env := store_modtype ~update_summary:false id decl shape !env
         | SigL_class(id, decl, _, _) ->
-            let decl' = Subst.class_declaration sub decl in
+            (* As for values, the substitution is delayed until the class
+               is looked up. *)
+            let decl' =
+              Subst.Lazy.class_declaration sub
+                (Subst.Lazy.of_class_declaration decl)
+            in
             let addr = next_address () in
             let shape = Shape.proj cm_shape (Shape.Item.class_ id) in
             let clda =
@@ -2233,7 +2254,12 @@ let components_of_module_maker
             in
             c.comp_classes <- NameMap.add (Ident.name id) clda c.comp_classes
         | SigL_class_type(id, decl, _, _) ->
-            let decl' = Subst.cltype_declaration sub decl in
+            (* As for values, the substitution is delayed until the class
+               type is looked up. *)
+            let decl' =
+              Subst.Lazy.class_type_declaration sub
+                (Subst.Lazy.of_class_type_declaration decl)
+            in
             let shape = Shape.proj cm_shape (Shape.Item.class_type id) in
             let cltda = { cltda_declaration = decl'; cltda_shape = shape } in
             c.comp_cltypes <-
@@ -2842,7 +2868,7 @@ let use_module ~use ~loc path mda =
 
 let use_value ~use ~loc path vda =
   if use then begin
-    let desc = vda.vda_description in
+    let desc = value_description vda in
     mark_value_used desc.val_uid;
     Builtin_attributes.check_alerts loc desc.val_attributes
       (Path.name path)
@@ -2866,7 +2892,7 @@ let use_modtype ~use ~loc path desc =
 
 let use_class ~use ~loc path clda =
   if use then begin
-    let desc = clda.clda_declaration in
+    let desc = class_declaration clda in
     mark_class_used desc.cty_uid;
     Builtin_attributes.check_alerts loc desc.cty_attributes
       (Path.name path)
@@ -2936,7 +2962,7 @@ let lookup_ident_value ~errors ~use ~loc name env =
   match IdTbl.find_name wrap_value ~mark:use name env.values with
   | (path, Val_bound vda) ->
       use_value ~use ~loc path vda;
-      path, vda.vda_description
+      path, value_description vda
   | (_, Val_unbound reason) ->
       report_value_unbound ~errors ~loc env reason (Lident name)
   | exception Not_found ->
@@ -2962,15 +2988,16 @@ let lookup_ident_class ~errors ~use ~loc s env =
   match IdTbl.find_name wrap_identity ~mark:use s env.classes with
   | (path, clda) ->
       use_class ~use ~loc path clda;
-      path, clda.clda_declaration
+      path, class_declaration clda
   | exception Not_found ->
       may_lookup_error errors loc env (Unbound_class (Lident s))
 
 let lookup_ident_cltype ~errors ~use ~loc s env =
   match IdTbl.find_name wrap_identity ~mark:use s env.cltypes with
   | path, cltda ->
-      use_cltype ~use ~loc path cltda.cltda_declaration;
-      path, cltda.cltda_declaration
+      let decl = class_type_declaration cltda in
+      use_cltype ~use ~loc path decl;
+      path, decl
   | exception Not_found ->
       may_lookup_error errors loc env (Unbound_cltype (Lident s))
 
@@ -3125,7 +3152,7 @@ let lookup_dot_value ~errors ~use ~loc l s env =
   | vda ->
       let path = Pdot(path, s.txt) in
       use_value ~use ~loc path vda;
-      (path, vda.vda_description)
+      (path, value_description vda)
   | exception Not_found ->
       may_lookup_error errors loc env (Unbound_value (Ldot(l, s), No_hint))
 
@@ -3155,7 +3182,7 @@ let lookup_dot_class ~errors ~use ~loc l s env =
   | clda ->
       let path = Pdot(p, s.txt) in
       use_class ~use ~loc path clda;
-      (path, clda.clda_declaration)
+      (path, class_declaration clda)
   | exception Not_found ->
       may_lookup_error errors loc env (Unbound_class (Ldot(l, s)))
 
@@ -3164,8 +3191,9 @@ let lookup_dot_cltype ~errors ~use ~loc l s env =
   match NameMap.find s.txt comps.comp_cltypes with
   | cltda ->
       let path = Pdot(p, s.txt) in
-      use_cltype ~use ~loc path cltda.cltda_declaration;
-      (path, cltda.cltda_declaration)
+      let decl = class_type_declaration cltda in
+      use_cltype ~use ~loc path decl;
+      (path, decl)
   | exception Not_found ->
       may_lookup_error errors loc env (Unbound_cltype (Ldot(l, s)))
 
@@ -3417,7 +3445,7 @@ let lookup_all_labels_from_type ?(use=true) ~loc usage ty_path env =
 let lookup_instance_variable ?(use=true) ~loc name env =
   match IdTbl.find_name wrap_value ~mark:use name env.values with
   | (path, Val_bound vda) -> begin
-      let desc = vda.vda_description in
+      let desc = value_description vda in
       match desc.val_kind with
       | Val_ivar(mut, cl_num) ->
           use_value ~use ~loc path vda;
@@ -3560,7 +3588,7 @@ let fold_values f =
     (fun k p ve acc ->
        match ve with
        | Val_unbound _ -> acc
-       | Val_bound vda -> f k p vda.vda_description acc)
+       | Val_bound vda -> f k p (value_description vda) acc)
 and fold_constructors f =
   find_all_simple_list (fun env -> env.constrs) (fun sc -> sc.comp_constrs)
     (fun cda acc -> f cda.cda_description acc)
@@ -3577,11 +3605,11 @@ and fold_modtypes f =
     (fun k p mta acc -> f k p mta.mtda_declaration acc)
 and fold_classes f =
   find_all wrap_identity (fun env -> env.classes) (fun sc -> sc.comp_classes)
-    (fun k p clda acc -> f k p clda.clda_declaration acc)
+    (fun k p clda acc -> f k p (class_declaration clda) acc)
 and fold_cltypes f =
   find_all wrap_identity
     (fun env -> env.cltypes) (fun sc -> sc.comp_cltypes)
-    (fun k p cltda acc -> f k p cltda.cltda_declaration acc)
+    (fun k p cltda acc -> f k p (class_type_declaration cltda) acc)
 
 let filter_non_loaded_persistent f env =
   let to_remove =

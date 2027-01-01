@@ -544,6 +544,12 @@ type scoping =
 
 module Lazy_types = struct
 
+  (* A declaration, or a substitution that remains to be applied to
+     another delayed declaration.  Declarations delayed from the same
+     one share the result of forcing it. *)
+  type 'a delayed =
+    Delayed of (t * 'a delayed, 'a) Lazy_backtrack.t [@@unboxed]
+
   type module_decl =
     {
       mdl_type: modtype;
@@ -573,6 +579,8 @@ module Lazy_types = struct
   and signature =
     (scoping * t * signature', signature') Lazy_backtrack.t
 
+  and value_description = Types.value_description delayed
+
   and signature_item =
       SigL_value of Ident.t * value_description * visibility
     | SigL_type of Ident.t * type_declaration * rec_status * visibility
@@ -587,6 +595,14 @@ module Lazy_types = struct
   and functor_parameter =
     | Unit
     | Named of Ident.t option * modtype
+
+  (* Classes and class types are substituted with the signature that
+     contains them: they share type expressions with the type
+     declarations that come with them, and copying them separately
+     would lose this sharing.  Their substitution can only be delayed
+     once they are taken out of the signature. *)
+  type class_declaration = Types.class_declaration delayed
+  type class_type_declaration = Types.class_type_declaration delayed
 
 end
 open Lazy_types
@@ -642,6 +658,24 @@ let rename_bound_idents scoping s sg =
         rename_bound_idents s (SigL_typext(id',ec,es,vis) :: sg) rest
   in
   rename_bound_idents s [] sg
+
+let delayed_of_value d = Delayed (Lazy_backtrack.create_forced d)
+
+let delay s d = Delayed (Lazy_backtrack.create (s, d))
+
+let rec force_delayed subst (Delayed d) =
+  Lazy_backtrack.force
+    (fun (s, older) -> subst s (force_delayed subst older)) d
+
+let force_value_description d = force_delayed value_description d
+let force_class_declaration d = force_delayed class_declaration d
+let force_class_type_declaration d = force_delayed cltype_declaration d
+
+(* The kind of a value is not changed by substitutions. *)
+let rec value_kind (Delayed d) =
+  match Lazy_backtrack.get_contents d with
+  | Left (_, older) -> value_kind older
+  | Right d -> d.val_kind
 
 let rec lazy_module_decl md =
   { mdl_type = lazy_modtype md.md_type;
@@ -766,7 +800,7 @@ and force_signature_once' (scoping, s, sg) =
 
 and lazy_signature_item = function
   | Sig_value(id, d, vis) ->
-     SigL_value(id, d, vis)
+     SigL_value(id, delayed_of_value d, vis)
   | Sig_type(id, d, rs, vis) ->
      SigL_type(id, d, rs, vis)
   | Sig_typext(id, ext, es, vis) ->
@@ -783,7 +817,9 @@ and lazy_signature_item = function
 and subst_lazy_signature_item' copy_scope scoping s comp =
   match comp with
     SigL_value(id, d, vis) ->
-      SigL_value(id, value_description' copy_scope s d, vis)
+      (* The substitution is delayed until the value is used: most of
+         the values of a signature never are. *)
+      SigL_value(id, delay s d, vis)
   | SigL_type(id, d, rs, vis) ->
       SigL_type(id, type_declaration' copy_scope s d, rs, vis)
   | SigL_typext(id, ext, es, vis) ->
@@ -798,7 +834,7 @@ and subst_lazy_signature_item' copy_scope scoping s comp =
       SigL_class_type(id, cltype_declaration' copy_scope s d, rs, vis)
 
 and force_signature_item = function
-  | SigL_value(id, vd, vis) -> Sig_value(id, vd, vis)
+  | SigL_value(id, vd, vis) -> Sig_value(id, force_value_description vd, vis)
   | SigL_type(id, d, rs, vis) -> Sig_type(id, d, rs, vis)
   | SigL_typext(id, ext, es, vis) -> Sig_typext(id, ext, es, vis)
   | SigL_module(id, pres, d, rs, vis) ->
@@ -838,12 +874,18 @@ module Lazy = struct
   let of_signature sg = Lazy_backtrack.create_forced (S_eager sg)
   let of_signature_items sg = Lazy_backtrack.create_forced (S_lazy sg)
   let of_signature_item = lazy_signature_item
+  let of_value_description = delayed_of_value
+  let of_class_declaration = delayed_of_value
+  let of_class_type_declaration = delayed_of_value
 
   let module_decl = subst_lazy_module_decl
   let modtype = subst_lazy_modtype
   let modtype_decl = subst_lazy_modtype_decl
   let signature = subst_lazy_signature
   let signature_item = subst_lazy_signature_item
+  let value_description = delay
+  let class_declaration = delay
+  let class_type_declaration = delay
 
   let force_module_decl = force_module_decl
   let force_modtype = force_modtype
@@ -851,6 +893,11 @@ module Lazy = struct
   let force_signature = force_signature
   let force_signature_once = force_signature_once
   let force_signature_item = force_signature_item
+  let force_value_description = force_value_description
+  let force_class_declaration = force_class_declaration
+  let force_class_type_declaration = force_class_type_declaration
+
+  let value_kind = value_kind
 end
 
 let signature sc s sg =

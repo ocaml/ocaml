@@ -152,6 +152,10 @@ module Lazy : sig
 
   and signature
 
+  (* A value description whose substitution is delayed until it is
+     forced. *)
+  and value_description
+
   and signature_item =
       SigL_value of Ident.t * value_description * visibility
     | SigL_type of Ident.t * type_declaration * rec_status * visibility
@@ -167,6 +171,11 @@ module Lazy : sig
     | Unit
     | Named of Ident.t option * modtype
 
+  (* Classes and class types are substituted with the signature that
+     contains them.  Their substitution can be delayed once they are
+     taken out of it. *)
+  type class_declaration
+  type class_type_declaration
 
   val of_module_decl : Types.module_declaration -> module_decl
   val of_modtype : Types.module_type -> modtype
@@ -174,12 +183,20 @@ module Lazy : sig
   val of_signature : Types.signature -> signature
   val of_signature_items : signature_item list -> signature
   val of_signature_item : Types.signature_item -> signature_item
+  val of_value_description : Types.value_description -> value_description
+  val of_class_declaration : Types.class_declaration -> class_declaration
+  val of_class_type_declaration :
+    Types.class_type_declaration -> class_type_declaration
 
   val module_decl : scoping -> t -> module_decl -> module_decl
   val modtype : scoping -> t -> modtype -> modtype
   val modtype_decl : scoping -> t -> modtype_declaration -> modtype_declaration
   val signature : scoping -> t -> signature -> signature
   val signature_item : scoping -> t -> signature_item -> signature_item
+  val value_description : t -> value_description -> value_description
+  val class_declaration : t -> class_declaration -> class_declaration
+  val class_type_declaration :
+    t -> class_type_declaration -> class_type_declaration
 
   val force_module_decl : module_decl -> Types.module_declaration
   val force_modtype : modtype -> Types.module_type
@@ -187,4 +204,11 @@ module Lazy : sig
   val force_signature : signature -> Types.signature
   val force_signature_once : signature -> signature_item list
   val force_signature_item : signature_item -> Types.signature_item
+  val force_value_description : value_description -> Types.value_description
+  val force_class_declaration : class_declaration -> Types.class_declaration
+  val force_class_type_declaration :
+    class_type_declaration -> Types.class_type_declaration
+
+  (** The kind of a value, obtained without forcing its description. *)
+  val value_kind : value_description -> Types.value_kind
 end
