@@ -35,6 +35,40 @@ external stack_args_floats :
   (float [@unboxed]) -> (float [@unboxed])
   = "stack_args_floats_byte" "stack_args_floats"
 
+external stack_args_ints_noalloc :
+  int -> int -> int -> int -> int -> int ->
+  int -> int -> int -> int -> int -> int -> int
+  = "stack_args_ints_byte" "stack_args_ints" [@@noalloc]
+
+external stack_args_six_noalloc :
+  int -> int -> int -> int -> int -> int -> int
+  = "stack_args_six_byte" "stack_args_six" [@@noalloc]
+
+(* These calls still use [caml_c_call_stack_args], which clobbers some
+   C callee-saved registers (#15546).  s390x only shows the bug with few
+   live values, as otherwise they are spilled.  POWER needs more than nine. *)
+let[@inline never] test_noalloc_one_live x =
+  let r = stack_args_six_noalloc 1 2 3 4 5 6 in
+  Printf.printf "noalloc=%d live=%d\n" r x
+
+let[@inline never] test_noalloc_many_live () =
+  let a = Sys.opaque_identity 1 in
+  let b = Sys.opaque_identity 2 in
+  let c = Sys.opaque_identity 3 in
+  let d = Sys.opaque_identity 4 in
+  let e = Sys.opaque_identity 5 in
+  let f = Sys.opaque_identity 6 in
+  let g = Sys.opaque_identity 7 in
+  let h = Sys.opaque_identity 8 in
+  let i = Sys.opaque_identity 9 in
+  let j = Sys.opaque_identity 10 in
+  let k = Sys.opaque_identity 11 in
+  let l = Sys.opaque_identity 12 in
+  let m = Sys.opaque_identity 13 in
+  let r = stack_args_ints_noalloc 1 2 3 4 5 6 7 8 9 10 11 12 in
+  Printf.printf "noalloc=%d live=%d %d %d %d %d %d %d %d %d %d %d %d %d\n"
+    r a b c d e f g h i j k l m
+
 let () =
   let a = Sys.opaque_identity 1000 in
   let b = Sys.opaque_identity 2000 in
@@ -49,3 +83,7 @@ let () =
   let ints2 = stack_args_ints a b c d 1 2 3 4 5 6 7 8 in
   Printf.printf "ints=%d floats=%.1f ints2=%d a=%d b=%d c=%d d=%d\n"
     ints floats ints2 a b c d
+
+let () =
+  test_noalloc_one_live 42;
+  test_noalloc_many_live ()

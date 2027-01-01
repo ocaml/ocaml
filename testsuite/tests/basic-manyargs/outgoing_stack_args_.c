@@ -36,6 +36,23 @@ CAMLprim value stack_args_ints_byte(value * argv, int argn)
                          argv[8], argv[9], argv[10], argv[11]);
 }
 
+/* Six integer arguments: just enough to use the stack on s390x, where the
+   C ABI passes 5 integer arguments in registers. */
+
+CAMLprim value stack_args_six(value a, value b, value c,
+                              value d, value e, value f)
+{
+  return Val_long(Long_val(a) + Long_val(b) + Long_val(c)
+                  + Long_val(d) + Long_val(e) + Long_val(f));
+}
+
+CAMLprim value stack_args_six_byte(value * argv, int argn)
+{
+  (void) argn;
+  return stack_args_six(argv[0], argv[1], argv[2],
+                        argv[3], argv[4], argv[5]);
+}
+
 /* Sixteen floating-point arguments: more than any supported C ABI passes in
    floating-point registers (13 on PowerPC ELFv2, 8 elsewhere).  Integer and
    floating-point arguments are assigned to registers and to stack slots by
