@@ -383,15 +383,19 @@ static void close_extern_output(struct caml_extern_state* s)
   }
 }
 
+static void free_output_block_chain(struct caml_output_block *blk)
+{
+  while (blk != NULL) {
+    struct caml_output_block *nextblk = blk->next;
+    caml_stat_free(blk);
+    blk = nextblk;
+  }
+}
+
 static void free_extern_output(struct caml_extern_state* s)
 {
   if (s->extern_userprovided_output == NULL) {
-    for (struct caml_output_block *blk = s->extern_output_first, *nextblk;
-         blk != NULL;
-         blk = nextblk) {
-      nextblk = blk->next;
-      caml_stat_free(blk);
-    }
+    free_output_block_chain(s->extern_output_first);
     s->extern_output_first = NULL;
   }
   extern_free_stack(s);
@@ -1008,6 +1012,7 @@ void caml_output_val(struct channel *chan, value v, value flags)
   char header[MAX_INTEXT_HEADER_SIZE];
   int header_len;
   struct caml_output_block * blk, * nextblk;
+  caml_result write_result;
   struct caml_extern_state* s = init_extern_state ();
 
   if (! caml_channel_binary_mode(chan))
@@ -1015,15 +1020,23 @@ void caml_output_val(struct channel *chan, value v, value flags)
   init_extern_output(s);
   extern_value(s, v, flags, header, &header_len);
   /* During [caml_really_putblock], concurrent [caml_output_val] operations
-     can take place (via context switching in systhreads),
-     and [extern_output_first] may change. So, save it in a local variable. */
+     can take place (via context switching in systhreads). Save the blocks
+     in a local variable and detach them from the extern state. */
   blk = s->extern_output_first;
-  caml_really_putblock(chan, header, header_len);
-  while (blk != NULL) {
-    caml_really_putblock(chan, blk->data, blk->end - blk->data);
+  s->extern_output_first = NULL;
+  write_result = caml_really_putblock_res(chan, header, header_len);
+  while (!caml_result_is_exception(write_result) && blk != NULL) {
+    write_result =
+      caml_really_putblock_res(chan, blk->data, blk->end - blk->data);
+    if (caml_result_is_exception(write_result)) break;
     nextblk = blk->next;
     caml_stat_free(blk);
     blk = nextblk;
+  }
+  if (caml_result_is_exception(write_result)) {
+    /* #15355: a write error can leave part of the chain unwritten. */
+    free_output_block_chain(blk);
+    caml_raise(write_result.data);
   }
 }
 

@@ -117,9 +117,20 @@ CAMLexport caml_plat_mutex
 
 /* Functions shared between input and output */
 
-static void check_pending(struct channel *channel)
+static caml_result relock_preserving_result(struct channel *channel,
+                                            caml_result result)
+{
+  CAMLparam0();
+  CAMLlocalresult(rooted_result);
+  rooted_result = result;
+  caml_channel_lock(channel);
+  CAMLreturnT(caml_result, rooted_result);
+}
+
+static caml_result check_pending_res(struct channel *channel)
 {
   if (caml_check_pending_actions()) {
+    caml_result result;
     /* Temporarily unlock the channel, to ensure locks are not held
        while any signal handlers (or finalisers, etc) are running.
        Don't do this for channels allocated and used from C,
@@ -127,10 +138,22 @@ static void check_pending(struct channel *channel)
        usage pattern in the C code. */
     if (channel->flags & CHANNEL_FLAG_MANAGED_BY_GC)
       caml_channel_unlock(channel);
-    caml_process_pending_actions();
-    if (channel->flags & CHANNEL_FLAG_MANAGED_BY_GC)
-      caml_channel_lock(channel);
+    result = caml_process_pending_actions_res();
+    if (channel->flags & CHANNEL_FLAG_MANAGED_BY_GC) {
+      if (caml_result_is_exception(result))
+        result = relock_preserving_result(channel, result);
+      else
+        caml_channel_lock(channel);
+    }
+    if (caml_result_is_exception(result)) return result;
   }
+  return Result_unit;
+}
+
+static void check_pending(struct channel *channel)
+{
+  caml_result result = check_pending_res(channel);
+  if (caml_result_is_exception(result)) caml_raise(result.data);
 }
 
 Caml_inline int descriptor_is_in_binary_mode(int fd)
@@ -249,17 +272,21 @@ CAMLexport int caml_channel_binary_mode(struct channel *channel)
    end of the flush, or false if some data remains in the buffer.
  */
 
-static bool flush_partial(struct channel *channel, bool exn_if_closed)
+static caml_result flush_partial_res(struct channel *channel,
+                                     bool exn_if_closed)
 {
   int towrite, written;
  again:
-  check_pending(channel);
+  {
+    caml_result result = check_pending_res(channel);
+    if (caml_result_is_exception(result)) return result;
+  }
   if (channel->fd == -1) {
     if (exn_if_closed) {
-      errno = EBADF;
-      caml_sys_io_error(NO_ARG);
+      return Result_exception(
+        caml_exception_sys_io_error(NO_ARG, EBADF));
     } else {
-      return true;
+      return Result_value(Val_true);
     }
   }
 
@@ -269,22 +296,30 @@ static bool flush_partial(struct channel *channel, bool exn_if_closed)
     written = caml_write_fd(channel->fd, channel->flags,
                             channel->buff, towrite);
     if (written == -1) {
-      if (errno == EINTR) goto again;
-      if (errno == EBADF || errno == EPIPE || errno == ECONNRESET) {
+      int error = errno;
+      if (error == EINTR) goto again;
+      if (error == EBADF || error == EPIPE || error == ECONNRESET) {
         /* This is a permanent failure: retrying the flush later will
            not make it go away. If the channel is not closed, discard
            the buffered data, so that a subsequent close will succeed,
            or the finalizer can reclaim the channel. */
         if (channel->fd != -1) channel->curr = channel->buff;
       }
-      caml_sys_io_error(NO_ARG);
+      return Result_exception(caml_exception_sys_io_error(NO_ARG, error));
     }
     channel->offset += written;
     if (written < towrite)
       memmove(channel->buff, channel->buff + written, towrite - written);
     channel->curr -= written;
   }
-  return (channel->curr == channel->buff);
+  return Result_value(Val_bool(channel->curr == channel->buff));
+}
+
+static bool flush_partial(struct channel *channel, bool exn_if_closed)
+{
+  caml_result result = flush_partial_res(channel, exn_if_closed);
+  if (caml_result_is_exception(result)) caml_raise(result.data);
+  return Int_val(result.data);
 }
 
 CAMLexport int caml_flush_partial(struct channel *channel)
@@ -326,7 +361,8 @@ CAMLexport void caml_putword(struct channel *channel, uint32_t w)
   caml_putch(channel, w);
 }
 
-CAMLexport int caml_putblock(struct channel *channel, const char *p, intnat len)
+static caml_result caml_putblock_res(struct channel *channel,
+                                     const char *p, intnat len)
 {
   int n, free;
 
@@ -336,26 +372,46 @@ CAMLexport int caml_putblock(struct channel *channel, const char *p, intnat len)
     /* Write request small enough to fit in buffer: transfer to buffer. */
     memmove(channel->curr, p, n);
     channel->curr += n;
-    return n;
+    return Result_value(Val_int(n));
   } else {
     /* Write request overflows buffer (or just fills it up): transfer whatever
        fits to buffer and write the buffer */
+    caml_result result;
     memmove(channel->curr, p, free);
     channel->curr = channel->end;
-    caml_flush_partial(channel);
-    return free;
+    result = flush_partial_res(channel, true);
+    if (caml_result_is_exception(result)) return result;
+    return Result_value(Val_int(free));
   }
+}
+
+CAMLexport int caml_putblock(struct channel *channel, const char *p,
+                             intnat len)
+{
+  caml_result result = caml_putblock_res(channel, p, len);
+  if (caml_result_is_exception(result)) caml_raise(result.data);
+  return Int_val(result.data);
+}
+
+CAMLexport caml_result caml_really_putblock_res(struct channel *channel,
+                                                const char *p, intnat len)
+{
+  while (len > 0) {
+    caml_result result = caml_putblock_res(channel, p, len);
+    int written;
+    if (caml_result_is_exception(result)) return result;
+    written = Int_val(result.data);
+    p += written;
+    len -= written;
+  }
+  return Result_unit;
 }
 
 CAMLexport void caml_really_putblock(struct channel *channel,
                                      const char *p, intnat len)
 {
-  int written;
-  while (len > 0) {
-    written = caml_putblock(channel, p, len);
-    p += written;
-    len -= written;
-  }
+  caml_result result = caml_really_putblock_res(channel, p, len);
+  if (caml_result_is_exception(result)) caml_raise(result.data);
 }
 
 CAMLexport void caml_seek_out(struct channel *channel, file_offset dest)

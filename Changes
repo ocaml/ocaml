@@ -33,6 +33,11 @@ Working version
   the event stream alone.
   (Nick Barnes, review by Gabriel Scherer)
 
+- #15355: Fix a memory leak in Marshal.to_channel when writing to a channel
+  fails, by releasing the unwritten marshalling output blocks before
+  propagating the exception.
+  (Sanket Patel, report by KC Sivaramakrishnan)
+
 - #14936: On AArch64, drop the memory-model fences around the atomic
   read-modify-writes (`Atomic.exchange`, `Atomic.compare_and_set`,
   `Atomic.fetch_and_add`) when they run as an LSE atomic, which makes the
